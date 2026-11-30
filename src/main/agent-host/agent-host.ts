@@ -23,6 +23,7 @@ import type {
 import { z } from 'zod'
 import { patchApprovalRunBudget } from './approval-run-budget'
 import { CONFIDENCE_GUIDANCE, CONFIDENCE_GUIDANCE_PREFIX } from '../../shared/confidence'
+import { PLAN_ESTIMATE_GUIDANCE, PLAN_ESTIMATE_GUIDANCE_PREFIX } from '../../shared/plan-goal'
 import { FOLLOW_UP_GUIDANCE } from '../../shared/follow-ups'
 import {
   buildKnowledgeBlock,
@@ -1412,6 +1413,7 @@ async function main(): Promise<void> {
         // Prefix match (not exact): clears older wordings of the guidance
         // persisted by previous app versions.
         !entry.startsWith(CONFIDENCE_GUIDANCE_PREFIX) &&
+        !entry.startsWith(PLAN_ESTIMATE_GUIDANCE_PREFIX) &&
         entry !== SUGGEST_KNOWLEDGE_GUIDANCE &&
         entry !== FOLLOW_UP_GUIDANCE &&
         !entry.startsWith(KNOWLEDGE_BLOCK_PREFIX)
@@ -1424,6 +1426,10 @@ async function main(): Promise<void> {
     if (knowledgeBlock) next.push(knowledgeBlock)
     if (boot.knowledgeNotes?.suggestGuidance) next.push(SUGGEST_KNOWLEDGE_GUIDANCE)
     if (boot.followUpSuggestions !== false) next.push(FOLLOW_UP_GUIDANCE)
+    // Last, so adding it never reorders the entries above (prefix-cache
+    // friendly): the plan card shows the estimate and sizes the goal's turn
+    // limit from it.
+    next.push(PLAN_ESTIMATE_GUIDANCE)
     if (next.length !== prev.length || next.some((entry, i) => entry !== prev[i])) {
       await session.state.set({ pluginInstructions: next } as never)
     }

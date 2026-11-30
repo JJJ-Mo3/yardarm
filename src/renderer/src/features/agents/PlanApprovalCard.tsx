@@ -2,7 +2,8 @@
  * Card for a suspended run awaiting plan approval (or other tool input):
  * renders the plan and lets the user approve it or request changes. Approving
  * a plan makes it the chat's goal by default, with an editable turn limit, so
- * large plans keep running instead of stopping after one turn.
+ * large plans keep running instead of stopping after one turn. The agent's own
+ * turn estimate (ESTIMATED TURNS line in the plan) is shown and sizes the limit.
  */
 import React, { useState } from 'react'
 import { Check, ClipboardList, Undo2 } from 'lucide-react'
@@ -18,7 +19,10 @@ import { parseConfidenceMarker, stripConfidenceLine } from '../../../../shared/c
 import {
   DEFAULT_PLAN_GOAL_TURNS,
   MAX_PLAN_GOAL_TURNS,
-  clampPlanGoalTurns
+  clampPlanGoalTurns,
+  parsePlanTurnEstimate,
+  stripPlanEstimateLine,
+  suggestPlanGoalTurns
 } from '../../../../shared/plan-goal'
 import type { PendingSuspension, ToolCallPart } from '../../../../shared/ui-message'
 
@@ -69,7 +73,9 @@ export function PlanApprovalCard({
   // The agent is asked to include its CONFIDENCE marker in submitted plans —
   // surface it as a chip in the card header and strip the raw line.
   const confidence = planText ? parseConfidenceMarker(planText) : null
-  const renderedPlan = planText && confidence ? stripConfidenceLine(planText) : planText
+  // Same for the agent's ESTIMATED TURNS line: shown beside the turn limit.
+  const estimate = isPlan && planText ? parsePlanTurnEstimate(planText) : null
+  const renderedPlan = planText ? stripPlanEstimateLine(stripConfidenceLine(planText)) : planText
   // Live setting: turning confidence ratings off hides the chip right away
   // (the marker line is still stripped above).
   const showConfidence = trpc.settings.get.useQuery({ key: 'confidenceRatings' }).data !== false
@@ -83,7 +89,10 @@ export function PlanApprovalCard({
   const [asGoal, setAsGoal] = useState(true)
   // null = untouched, so a late-loading settings default still shows.
   const [turnsText, setTurnsText] = useState<string | null>(null)
-  const turnsValue = turnsText ?? String(defaultTurns)
+  // Prefilled from the default, raised when the agent's estimate (plus
+  // headroom) would not fit — an estimate never lowers the limit.
+  const suggestedTurns = suggestPlanGoalTurns(estimate?.turns ?? null, defaultTurns)
+  const turnsValue = turnsText ?? String(suggestedTurns)
   const parsedTurns = Number(turnsValue)
   const turnsValid =
     /^\d+$/.test(turnsValue.trim()) && parsedTurns >= 1 && parsedTurns <= MAX_PLAN_GOAL_TURNS
@@ -94,6 +103,11 @@ export function PlanApprovalCard({
       <div className="flex items-center gap-2 text-[13px] font-medium">
         <ClipboardList size={14} className="text-blue-600 dark:text-blue-400" />
         {isPlan ? 'Plan ready for review' : `${suspension.toolName} needs input`}
+        {estimate && (
+          <span className="text-[11px] font-normal text-muted-foreground">
+            · est. ~{estimate.turns} {estimate.turns === 1 ? 'turn' : 'turns'}
+          </span>
+        )}
         {confidence && showConfidence && (
           <ConfidenceChip confidence={confidence} className="ml-auto" />
         )}
@@ -177,6 +191,28 @@ export function PlanApprovalCard({
                     </label>
                   </Tip>
                   <span className="text-[11px] text-muted-foreground">Judge: {judgeLabel}</span>
+                  {estimate ? (
+                    <Tip
+                      content={`The agent's own guess at how many turns this plan needs${estimate.reason ? ` — ${estimate.reason}` : ''}. It is an estimate, not a measurement: the limit is prefilled with headroom above it and never lowered below your default (${defaultTurns})`}
+                    >
+                      <span className="w-full text-[11px] text-muted-foreground">
+                        Agent&apos;s estimate: about {estimate.turns}{' '}
+                        {estimate.turns === 1 ? 'turn' : 'turns'}
+                        {estimate.reason ? ` — ${estimate.reason}` : ''}
+                        {turnsValid && parsedTurns < estimate.turns ? (
+                          <span className="text-amber-600 dark:text-amber-500">
+                            {' '}
+                            · the limit is below the estimate, so the agent will likely pause before
+                            finishing
+                          </span>
+                        ) : null}
+                      </span>
+                    </Tip>
+                  ) : (
+                    <span className="w-full text-[11px] text-muted-foreground">
+                      The agent gave no turn estimate for this plan.
+                    </span>
+                  )}
                   {!turnsValid && (
                     <span className="text-[11px] text-destructive">
                       Enter a whole number from 1 to {MAX_PLAN_GOAL_TURNS}.
@@ -205,7 +241,7 @@ export function PlanApprovalCard({
                     ...(isPlan ? planResumeRefs(suspension) : {}),
                     // Stripped by the session manager, which sets the goal first.
                     ...(isPlan && asGoal
-                      ? { startGoal: { maxRuns: clampPlanGoalTurns(parsedTurns, defaultTurns) } }
+                      ? { startGoal: { maxRuns: clampPlanGoalTurns(parsedTurns, suggestedTurns) } }
                       : {})
                   })
                 }

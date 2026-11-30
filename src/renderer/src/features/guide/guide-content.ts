@@ -228,7 +228,10 @@ The color-coded mode selector controls how the agent behaves:
   default the approved plan becomes the chat's **goal** — the card's **Keep working until the
   plan is done** switch — so the agent keeps going, judged after each turn, until the plan is
   finished or it reaches the **Max turns** shown on the card (editable before you approve;
-  the default comes from Settings → Models). Turn the switch off to run the plan once.
+  the default comes from Settings → Models). Turn the switch off to run the plan once. The
+  card also shows the **agent's estimate** of how many turns the plan needs; the limit is
+  prefilled with headroom above that estimate and never set below your default. It is the
+  agent's guess, not a measurement — treat it as a guide.
 - **Build** — the default working mode. The agent edits files and runs tools to do the work.
 - **Fast** — quicker, lighter responses for small tasks.
 

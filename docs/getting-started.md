@@ -239,7 +239,8 @@ is set: blue while active, amber when paused, green when done. See
   what to revise). By default the approved plan becomes the chat's goal
   (**Keep working until the plan is done**), so the agent keeps going until
   the plan is finished or it reaches the editable **Max turns** on the card;
-  switch it off to run the plan once.
+  switch it off to run the plan once. The card shows the agent's own estimate
+  of how many turns the plan needs and sizes the limit with headroom above it.
 - **Questions from the agent** appear as answer cards with options or a
   free-text field.
 - **Task checklist** — when the agent breaks work into tasks, a collapsible

@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PLAN_GOAL_TURNS,
   MAX_PLAN_GOAL_TURNS,
+  PLAN_ESTIMATE_GUIDANCE,
+  PLAN_ESTIMATE_GUIDANCE_PREFIX,
   clampPlanGoalTurns,
   formatPlanGoalObjective,
-  splitPlanGoal
+  parsePlanTurnEstimate,
+  splitPlanGoal,
+  stripPlanEstimateLine,
+  suggestPlanGoalTurns
 } from './plan-goal'
 
 const approved = { action: 'approved', path: '/p.md', title: 'Add dark mode', plan: '1. Do it' }
@@ -73,5 +78,53 @@ describe('helpers', () => {
   it('clamps turn limits with a custom fallback', () => {
     expect(clampPlanGoalTurns(Number.NaN, 30)).toBe(30)
     expect(clampPlanGoalTurns(25, 30)).toBe(25)
+  })
+})
+
+describe('turn estimate', () => {
+  it('keeps the guidance prefix stable', () => {
+    expect(PLAN_ESTIMATE_GUIDANCE.startsWith(PLAN_ESTIMATE_GUIDANCE_PREFIX)).toBe(true)
+  })
+
+  it('parses the marker in its common shapes', () => {
+    expect(parsePlanTurnEstimate('ESTIMATED TURNS: 12 — six steps plus checks')).toEqual({
+      turns: 12,
+      reason: 'six steps plus checks'
+    })
+    expect(parsePlanTurnEstimate('intro\n**Estimated turns:** ~8\nmore')?.turns).toBe(8)
+    expect(parsePlanTurnEstimate('- Estimated Turns = about 5 turns, small change')).toEqual({
+      turns: 5,
+      reason: 'small change'
+    })
+    expect(parsePlanTurnEstimate('> ESTIMATED TURNS: 8-12 - depends on test fixes')).toEqual({
+      turns: 12,
+      reason: 'depends on test fixes'
+    })
+  })
+
+  it('returns null when absent or not a usable number', () => {
+    expect(parsePlanTurnEstimate('## Steps\n1. Do the thing')).toBeNull()
+    expect(parsePlanTurnEstimate('ESTIMATED TURNS: several')).toBeNull()
+    expect(parsePlanTurnEstimate('ESTIMATED TURNS: 0')).toBeNull()
+    expect(parsePlanTurnEstimate('We estimated turns out fine: 9')).toBeNull()
+  })
+
+  it('caps absurd estimates', () => {
+    expect(parsePlanTurnEstimate('ESTIMATED TURNS: 9999')?.turns).toBe(MAX_PLAN_GOAL_TURNS)
+  })
+
+  it('strips only the marker line', () => {
+    const plan = '# Plan\n\nESTIMATED TURNS: 6 — small\n\n1. Step one\n2. Step two'
+    expect(stripPlanEstimateLine(plan)).toBe('# Plan\n\n1. Step one\n2. Step two')
+    expect(stripPlanEstimateLine('no marker here')).toBe('no marker here')
+  })
+
+  it('suggests a limit that never drops below the default', () => {
+    expect(suggestPlanGoalTurns(null, 50)).toBe(50)
+    expect(suggestPlanGoalTurns(8, 50)).toBe(50)
+    expect(suggestPlanGoalTurns(40, 50)).toBe(62)
+    expect(suggestPlanGoalTurns(10, 10)).toBe(17)
+    expect(suggestPlanGoalTurns(5000, 50)).toBe(MAX_PLAN_GOAL_TURNS)
+    expect(suggestPlanGoalTurns(Number.NaN, 30)).toBe(30)
   })
 })

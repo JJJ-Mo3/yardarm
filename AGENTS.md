@@ -200,7 +200,9 @@ No accounts or login — everything runs locally against mastracode's own config
   submit_plan approval resume, and `respondSuspension` strips it (`splitPlanGoal`,
   `src/shared/plan-goal.ts`) and sets the plan as the thread's objective BEFORE resuming — the
   SDK must never see that field. `planApprovalStartsGoal` stays at the SDK default (true) so the
-  plan-mode prompt asks for goal-ready plans.
+  plan-mode prompt asks for goal-ready plans. The same module holds the `ESTIMATED TURNS:`
+  guidance (always injected, prefix-reconciled like the confidence guidance) and its parser;
+  the estimate only ever raises the prefilled limit, never lowers it.
 - Native modules (better-sqlite3, node-pty) are `asarUnpack`ed — see `electron-builder.yml`.
 - Each chat can run in its own git worktree under Electron userData
   (`worktrees/<projectId>/<chatId>`, branch prefix `yardarm/`); rollback checkpoints are stored

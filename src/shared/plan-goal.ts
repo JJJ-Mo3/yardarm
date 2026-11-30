@@ -6,6 +6,10 @@
  * The renderer's plan card adds a `startGoal` field to the submit_plan
  * approval resume; the session manager strips it (the SDK must never see it),
  * sets the goal, and then forwards the plain resume.
+ *
+ * Also here: the ESTIMATED TURNS guidance + parser. The planning agent is
+ * asked to estimate how many turns its plan needs; the card shows that and
+ * uses it to size the turn limit.
  */
 
 /** Goal turn limit used when neither the card nor Settings → Models sets one. */
@@ -77,4 +81,75 @@ export function splitPlanGoal(toolName: string | undefined, resumeData: unknown)
       maxRuns: clampPlanGoalTurns((request as Record<string, unknown>).maxRuns)
     }
   }
+}
+
+// ---- Turn estimate ----------------------------------------------------------
+
+/**
+ * Stable prefix of the estimate guidance — the agent host removes stale
+ * entries by this prefix, so rewording the guidance still clears variants
+ * persisted by earlier boots.
+ */
+export const PLAN_ESTIMATE_GUIDANCE_PREFIX =
+  'When you submit a plan, include a single line of the form "ESTIMATED TURNS:'
+
+/**
+ * Injected into the SDK's pluginInstructions state at host boot. Asks the
+ * planning agent for its own estimate of how many turns the plan needs; the
+ * plan card shows it and uses it to size the goal's turn limit. The UI must
+ * degrade to nothing when the line is absent (weaker models may omit it).
+ */
+export const PLAN_ESTIMATE_GUIDANCE =
+  PLAN_ESTIMATE_GUIDANCE_PREFIX +
+  ' <whole number> — <one short reason>" in the plan file. A turn is one uninterrupted ' +
+  'working session that ends when you stop to report progress; after each one your work is ' +
+  'checked against the plan and you continue if it is not finished. Estimate how many such ' +
+  'turns implementing and verifying the whole plan will realistically take — count roughly ' +
+  'one turn per substantial step, plus turns for running checks and fixing what they find. ' +
+  'Give your honest best estimate, not a minimum.'
+
+export interface PlanTurnEstimate {
+  turns: number
+  reason: string
+}
+
+/**
+ * Lenient one-line matcher: tolerates markdown bold/list/quote prefixes,
+ * casing, "~"/"about", a range ("8-12" → the upper end), and a missing reason.
+ */
+const ESTIMATE_RE =
+  /^[>\s*-]*(?:\*\*)?estimated\s+turns(?:\*\*)?\s*[:=\-–—]\s*(?:\*\*)?\s*(?:~|≈|about\s+|approx(?:imately|\.)?\s+)?(\d{1,4})(?:\s*(?:-|–|—|to)\s*(\d{1,4}))?(?:\*\*)?\s*(?:turns?\b)?[\s.:,—–-]*(.*)$/imu
+
+/** Parse the agent's ESTIMATED TURNS line from a plan, if present and sane. */
+export function parsePlanTurnEstimate(text: string): PlanTurnEstimate | null {
+  const m = ESTIMATE_RE.exec(text)
+  if (!m) return null
+  const turns = Math.max(Number(m[1]), m[2] ? Number(m[2]) : 0)
+  if (!Number.isFinite(turns) || turns < 1) return null
+  const reason = (m[3] ?? '').replace(/\*\*\s*$/, '').trim()
+  return { turns: Math.min(turns, MAX_PLAN_GOAL_TURNS), reason }
+}
+
+/** Remove the ESTIMATED TURNS line (the plan card shows it separately). */
+export function stripPlanEstimateLine(text: string): string {
+  if (!ESTIMATE_RE.test(text)) return text
+  return text
+    .split('\n')
+    .filter((line) => !ESTIMATE_RE.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * Turn limit to prefill for a plan: the user's default, raised when the
+ * agent's estimate (plus half again and a little slack for fix-up turns)
+ * would not fit under it. An estimate never lowers the limit — it is a
+ * guess, and the limit is a safety cap, not a target.
+ */
+export function suggestPlanGoalTurns(estimate: number | null, defaultTurns: number): number {
+  const base = clampPlanGoalTurns(defaultTurns)
+  if (estimate === null || !Number.isFinite(estimate) || estimate < 1) return base
+  const withHeadroom = Math.ceil(estimate * 1.5) + 2
+  return clampPlanGoalTurns(Math.max(base, withHeadroom))
 }
