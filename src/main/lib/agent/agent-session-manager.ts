@@ -28,6 +28,7 @@ import { clampMessageForStorage } from './message-clamp'
 import { isPrefillError } from './prefill-error'
 import { isStallError } from '../../../shared/stall-error'
 import { withChatPortEnv } from '../../../shared/chat-port'
+import { splitPlanGoal } from '../../../shared/plan-goal'
 import { splitPlanRejectionFeedback } from './plan-rejection'
 import { resolveVerifyWork } from '../../../shared/verification'
 import {
@@ -1755,12 +1756,51 @@ export class AgentSessionManager {
     const handle = await this.ensureHost(subchatId)
     const toolName =
       handle.translator.pendingSuspensions.get(toolCallId)?.toolName ?? rendererToolName
-    const split = splitPlanRejectionFeedback(toolName, resumeData)
+    // "Approve plan & build" can make the plan the goal: set it BEFORE the
+    // resume so the run that implements the plan is judged against it and
+    // keeps going past a single turn. Never blocks the approval itself.
+    const planGoal = splitPlanGoal(toolName, resumeData)
+    if (planGoal.goal) await this.setPlanGoal(subchatId, handle, planGoal.goal)
+    const split = splitPlanRejectionFeedback(toolName, planGoal.resumeData)
     if (split.feedback) {
       this.promptQueue.enqueue(subchatId, split.feedback)
       this.emitQueuedPrompts(subchatId)
     }
     this.sendCommand(handle, { t: 'suspension', toolCallId, resumeData: split.resumeData })
+  }
+
+  /**
+   * Set an approved plan as the thread's goal (judge model from Settings →
+   * Models, else the chat's model — without a judge the SDK treats a goal as
+   * a no-op). A failure is reported in the transcript and the plan still runs
+   * once, exactly as an approval without a goal would.
+   */
+  private async setPlanGoal(
+    subchatId: string,
+    handle: HostHandle,
+    goal: { objective: string; maxRuns: number }
+  ): Promise<void> {
+    try {
+      const settings = await readSettings()
+      const judgeModelId = settings.models?.goalJudgeModel ?? handle.meta.modelId ?? undefined
+      await this.request<GoalInfo | null>(handle, {
+        t: 'goalSet',
+        reqId: randomUUID(),
+        objective: goal.objective,
+        judgeModelId,
+        maxRuns: goal.maxRuns
+      })
+      this.insertMarker(
+        subchatId,
+        `The approved plan is now the goal — the agent keeps working until it is done, up to ${goal.maxRuns} turns.`
+      )
+    } catch (err) {
+      this.emitUI(subchatId, {
+        type: 'info',
+        level: 'error',
+        text: `Could not set the plan as a goal (${err instanceof Error ? err.message : String(err)}). The plan was approved and will run once.`
+      })
+    }
   }
 
   abort(subchatId: string): void {

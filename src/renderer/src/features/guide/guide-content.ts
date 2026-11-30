@@ -224,7 +224,11 @@ The color-coded mode selector controls how the agent behaves:
 
 - **Plan** — read-only research. The agent explores the codebase and ends with a plan card
   with two choices: **Approve plan & build** (the agent switches to Build and starts
-  implementing) or **Request changes** (reject it and tell the agent what to revise).
+  implementing) or **Request changes** (reject it and tell the agent what to revise). By
+  default the approved plan becomes the chat's **goal** — the card's **Keep working until the
+  plan is done** switch — so the agent keeps going, judged after each turn, until the plan is
+  finished or it reaches the **Max turns** shown on the card (editable before you approve;
+  the default comes from Settings → Models). Turn the switch off to run the plan once.
 - **Build** — the default working mode. The agent edits files and runs tools to do the work.
 - **Fast** — quicker, lighter responses for small tasks.
 
@@ -309,6 +313,10 @@ passes, pauses for your input, or hits the run limit.
 The goal button is color-coded by state, and the goal panel keeps an **evaluation history**:
 every past objective with its per-iteration pass/fail results and the evaluator's reasoning,
 so you can see how a goal converged.
+
+**Plans are goals.** Approving a plan in Plan mode sets that plan as the goal automatically
+(with the turn limit you chose on the plan card), replacing any earlier goal on the chat. You
+can pause, adjust, or clear it from the goal panel like any other goal.
 `
   },
   {

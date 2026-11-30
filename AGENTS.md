@@ -196,6 +196,11 @@ No accounts or login — everything runs locally against mastracode's own config
   zod-validated and length-capped. Never add a webview preload or grant the partition anything.
 - `yardarm://new?project=&prompt=` deep links (`src/shared/deep-link.ts`) only prefill the
   new-chat dialog; a link must never create, send, or change anything by itself.
+- Plan approval starts a goal by default: the plan card adds `startGoal: { maxRuns }` to the
+  submit_plan approval resume, and `respondSuspension` strips it (`splitPlanGoal`,
+  `src/shared/plan-goal.ts`) and sets the plan as the thread's objective BEFORE resuming — the
+  SDK must never see that field. `planApprovalStartsGoal` stays at the SDK default (true) so the
+  plan-mode prompt asks for goal-ready plans.
 - Native modules (better-sqlite3, node-pty) are `asarUnpack`ed — see `electron-builder.yml`.
 - Each chat can run in its own git worktree under Electron userData
   (`worktrees/<projectId>/<chatId>`, branch prefix `yardarm/`); rollback checkpoints are stored

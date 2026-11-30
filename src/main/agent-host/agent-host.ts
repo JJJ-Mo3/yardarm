@@ -881,10 +881,10 @@ async function main(): Promise<void> {
       // Commit co-author identity for the SDK's (unconditional) commit
       // guidance; unset fields fall back to mastra-platform[bot].
       coAuthor: boot.coAuthor,
-      // Yardarm's plan approval switches to Build mode and runs once; it does
-      // not start a goal (the SDK default since 1.19), so the plan-mode prompt
-      // must not promise one.
-      planApprovalStartsGoal: false,
+      // planApprovalStartsGoal is left at the SDK default (true): Yardarm's
+      // plan card sets the approved plan as the goal (session manager
+      // setPlanGoal) unless the user turns that off for the approval, so the
+      // plan-mode prompt asks for goal-ready plans with verifiable outcomes.
       inputProcessors: [compression.processor as never],
       extraTools: {
         [RETRIEVAL_TOOL_NAME]: retrievalToolInstance as never,

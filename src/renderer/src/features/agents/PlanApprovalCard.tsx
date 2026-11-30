@@ -1,16 +1,25 @@
 /**
  * Card for a suspended run awaiting plan approval (or other tool input):
- * renders the plan and lets the user approve it or request changes.
+ * renders the plan and lets the user approve it or request changes. Approving
+ * a plan makes it the chat's goal by default, with an editable turn limit, so
+ * large plans keep running instead of stopping after one turn.
  */
 import React, { useState } from 'react'
 import { Check, ClipboardList, Undo2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Switch } from '../../components/ui/switch'
 import { Textarea } from '../../components/ui/textarea'
 import { Tip } from '../../components/ui/tooltip'
 import { trpc } from '../../lib/trpc'
 import { Markdown } from './Markdown'
 import { ConfidenceChip } from './ConfidenceChip'
 import { parseConfidenceMarker, stripConfidenceLine } from '../../../../shared/confidence'
+import {
+  DEFAULT_PLAN_GOAL_TURNS,
+  MAX_PLAN_GOAL_TURNS,
+  clampPlanGoalTurns
+} from '../../../../shared/plan-goal'
 import type { PendingSuspension, ToolCallPart } from '../../../../shared/ui-message'
 
 function extractPlanText(suspension: PendingSuspension): string | null {
@@ -66,6 +75,19 @@ export function PlanApprovalCard({
   const showConfidence = trpc.settings.get.useQuery({ key: 'confidenceRatings' }).data !== false
   const [feedback, setFeedback] = useState('')
   const [showReject, setShowReject] = useState(false)
+  // Plan-as-goal: on by default. The turn limit starts from Settings → Models
+  // (goal max turns), else the SDK default, and is editable per approval.
+  const goalDefaults = trpc.mastraSettings.get.useQuery(undefined, { staleTime: 30_000 }).data
+    ?.models
+  const defaultTurns = clampPlanGoalTurns(goalDefaults?.goalMaxTurns, DEFAULT_PLAN_GOAL_TURNS)
+  const [asGoal, setAsGoal] = useState(true)
+  // null = untouched, so a late-loading settings default still shows.
+  const [turnsText, setTurnsText] = useState<string | null>(null)
+  const turnsValue = turnsText ?? String(defaultTurns)
+  const parsedTurns = Number(turnsValue)
+  const turnsValid =
+    /^\d+$/.test(turnsValue.trim()) && parsedTurns >= 1 && parsedTurns <= MAX_PLAN_GOAL_TURNS
+  const judgeLabel = goalDefaults?.goalJudgeModel ?? "the chat's model"
 
   return (
     <div className="rounded-lg border border-blue-500/40 bg-blue-500/5 p-3 space-y-2">
@@ -120,25 +142,77 @@ export function PlanApprovalCard({
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isPlan && (
+            <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded border border-border bg-background/60 px-2 py-1.5">
+              <Tip content="Make this plan the chat's goal: after each turn a judge model checks progress and the agent keeps going until the plan is done or the turn limit is reached. Off: the plan runs once and stops at the normal per-run limit, so large plans need you to say continue">
+                <label className="flex items-center gap-2 text-xs">
+                  <Switch
+                    checked={asGoal}
+                    onCheckedChange={setAsGoal}
+                    aria-label="Run this plan as a goal"
+                  />
+                  Keep working until the plan is done
+                </label>
+              </Tip>
+              {asGoal && (
+                <>
+                  <Tip
+                    content={`How many turns the agent may take toward this plan before it pauses and asks you (1–${MAX_PLAN_GOAL_TURNS}). The default comes from Settings → Models → goal max turns`}
+                  >
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      Max turns
+                      <Input
+                        type="number"
+                        min={1}
+                        max={MAX_PLAN_GOAL_TURNS}
+                        step={1}
+                        inputMode="numeric"
+                        aria-label="Maximum turns for this plan"
+                        aria-invalid={!turnsValid}
+                        className="h-6 w-20 px-1.5 text-xs"
+                        value={turnsValue}
+                        onChange={(e) => setTurnsText(e.target.value)}
+                      />
+                    </label>
+                  </Tip>
+                  <span className="text-[11px] text-muted-foreground">Judge: {judgeLabel}</span>
+                  {!turnsValid && (
+                    <span className="text-[11px] text-destructive">
+                      Enter a whole number from 1 to {MAX_PLAN_GOAL_TURNS}.
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           <Tip
             content={
               isPlan
-                ? 'Accept this plan — the agent switches to build mode and starts implementing it'
+                ? asGoal
+                  ? 'Accept this plan — the agent switches to build mode and keeps implementing it as a goal, up to the turn limit'
+                  : 'Accept this plan — the agent switches to build mode and implements it in a single run'
                 : 'Approve and let the agent continue'
             }
           >
-            <Button
-              size="sm"
-              onClick={() =>
-                onResume({
-                  action: 'approved',
-                  ...(isPlan ? planResumeRefs(suspension) : {})
-                })
-              }
-            >
-              {isPlan ? 'Approve plan & build' : 'Approve'}
-            </Button>
+            <span className="inline-flex">
+              <Button
+                size="sm"
+                disabled={isPlan && asGoal && !turnsValid}
+                onClick={() =>
+                  onResume({
+                    action: 'approved',
+                    ...(isPlan ? planResumeRefs(suspension) : {}),
+                    // Stripped by the session manager, which sets the goal first.
+                    ...(isPlan && asGoal
+                      ? { startGoal: { maxRuns: clampPlanGoalTurns(parsedTurns, defaultTurns) } }
+                      : {})
+                  })
+                }
+              >
+                {isPlan ? 'Approve plan & build' : 'Approve'}
+              </Button>
+            </span>
           </Tip>
           <Tip content="Reject the plan and tell the agent what to revise">
             <Button size="sm" variant="outline" onClick={() => setShowReject(true)}>

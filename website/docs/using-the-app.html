@@ -180,7 +180,12 @@
             <strong>Plan approval</strong>: in Plan mode the agent ends with a plan card with two
             choices — <strong>Approve plan &amp; build</strong> (the agent switches to build mode
             and starts implementing) or <strong>Request changes</strong> (reject it and tell the
-            agent what to revise).
+            agent what to revise). By default the approved plan becomes the chat's
+            <a href="#goals">goal</a> — the card's
+            <strong>Keep working until the plan is done</strong> switch — so the agent keeps going,
+            judged after each turn, until the plan is finished or it reaches the
+            <strong>Max turns</strong> shown on the card (editable before you approve; the default
+            comes from Settings → Models). Turn the switch off to run the plan once.
           </li>
           <li>
             <strong>Questions from the agent</strong> appear as answer cards with options or a
