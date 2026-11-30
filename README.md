@@ -273,6 +273,10 @@ Yardarm puts a desktop workspace around the agent:
   its selector, styles and a cropped screenshot
 - IDE previews for images, Markdown, and CSV/TSV; keeps the computer awake
   while agents run
+- Plans become goals: approving a plan sets it as the chat's goal, so the
+  agent keeps working — judged after every turn — until the plan is done.
+  The plan card shows the agent's own turn estimate and an editable turn
+  limit
 - Threads (`/threads`): switch, rename, clone, delete, open in a new subchat,
   with per-thread token usage in the cost popover (`/cost`) — new threads
   name themselves automatically after your first message
@@ -463,7 +467,8 @@ Yardarm puts a desktop workspace around the agent:
   schema get a generated settings form, a **Create plugin** button
   scaffolds a new plugin (global or project scope), and the Workflow definitions tab
   lists, runs, and deletes the agent's chat-built workflow definitions
-- Adding a project offers to write agent instructions (`AGENTS.md`) so the
+- Adding a project offers to write agent instructions
+  (`.mastracode/agent-instructions.md`) so the
   agent knows the project's conventions from the first prompt
 - Edits are atomic, preserve unknown keys, and restart affected agent
   processes so they take effect immediately
@@ -718,9 +723,7 @@ Prompts and code context go to whichever model endpoints you configure —
 and nowhere else. With a local provider (Ollama, LM Studio, …) inference
 traffic stays on `localhost`. Mastra Code's cloud gateway is only contacted
 if you use models served through it. Voice dictation sends audio to the STT
-provider you selected, only while you record. The only network traffic from
-Yardarm itself is the update check against this repo's GitHub Releases —
-Settings → About lets you turn automatic checks off.
+provider you selected, only while you record. Yardarm itself only contacts GitHub Releases (update checks, which you can turn off in Settings → About, and any language-server packs you download), the npm registry (Settings → About checks whether a newer mastracode exists), and Slack or Discord when you enable those bots.
 
 **Can I use the CLI and the app at the same time?**
 Yes — that's the point. They share `settings.json`, `auth.json`, MCP/hooks

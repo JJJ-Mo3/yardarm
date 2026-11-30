@@ -183,6 +183,61 @@
               </td>
             </tr>
             <tr>
+              <td><code>/mode</code>, <code>/build</code>, <code>/fast</code></td>
+              <td>switch mode (<code>/mode &lt;build|plan|fast&gt;</code>)</td>
+            </tr>
+            <tr>
+              <td><code>/models</code>, <code>/packs</code></td>
+              <td>pick a model</td>
+            </tr>
+            <tr>
+              <td><code>/think</code></td>
+              <td>set the thinking level (<code>/think &lt;off…max&gt;</code>)</td>
+            </tr>
+            <tr>
+              <td><code>/yolo</code></td>
+              <td>toggle auto-approve</td>
+            </tr>
+            <tr>
+              <td>
+                <code>/new</code>, <code>/clone</code>, <code>/rename</code>, <code>/resume</code>
+              </td>
+              <td>
+                start a new thread, clone or rename the current one, list and switch threads (same
+                as <code>/threads</code>)
+              </td>
+            </tr>
+            <tr>
+              <td><code>/context</code>, <code>/ctx</code></td>
+              <td>audit what is using the context window</td>
+            </tr>
+            <tr>
+              <td>
+                <code>/hooks</code>, <code>/commands</code>, <code>/resource</code>,
+                <code>/skills</code>, <code>/plugins</code>
+              </td>
+              <td>open the matching Project Settings tab</td>
+            </tr>
+            <tr>
+              <td><code>/skill</code></td>
+              <td>run a skill (<code>/skill &lt;name&gt; [args]</code>)</td>
+            </tr>
+            <tr>
+              <td><code>/subagents</code>, <code>/memory</code></td>
+              <td>Settings → Agents; Observational Memory settings</td>
+            </tr>
+            <tr>
+              <td><code>/settings</code>, <code>/theme</code>, <code>/api-keys</code></td>
+              <td>open Settings (Appearance / API Keys)</td>
+            </tr>
+            <tr>
+              <td>
+                <code>/login</code>, <code>/logout</code>, <code>/connect</code>,
+                <code>/custom-providers</code>
+              </td>
+              <td>Settings → Providers</td>
+            </tr>
+            <tr>
               <td><code>/inbox</code></td>
               <td>
                 chats across all projects that need you — approvals, questions, finished runs (see
@@ -217,7 +272,10 @@
             </tr>
             <tr>
               <td><code>/github</code></td>
-              <td>GitHub signals integration</td>
+              <td>
+                PR subscriptions for this thread — the agent follows a PR's comments, reviews and CI
+                (needs GitHub signals in Settings → Connectors)
+              </td>
             </tr>
             <tr>
               <td><code>/observability</code></td>
@@ -241,8 +299,9 @@
           You can define your own commands as plain Markdown files:
           <code>~/.mastracode/commands/**/*.md</code> (global) or
           <code>.mastracode/commands/**/*.md</code> (per project). They appear in the autocomplete
-          like built-ins. A few terminal-only commands (e.g. <code>/voice</code>) are listed in
-          <code>/help</code> and point you to the CLI tab.
+          like built-ins. Terminal-only commands (<code>/voice</code>, <code>/profile</code>,
+          <code>/thread:tag-dir</code>, <code>/factory</code>, <code>/local</code>,
+          <code>/exit</code>) are listed in <code>/help</code> and point you to the CLI tab.
         </p>
 
         <h2 id="settings-reference">Settings reference</h2>
@@ -257,7 +316,10 @@
           <tbody>
             <tr>
               <td><strong>Appearance</strong></td>
-              <td>light / dark / system theme (also togglable from the sidebar footer)</td>
+              <td>
+                light / dark / system theme (also togglable from the sidebar footer), plus a
+                <em>Show raw agent event debug pane</em> switch for troubleshooting
+              </td>
             </tr>
             <tr>
               <td><strong>Keyboard</strong></td>
@@ -281,8 +343,11 @@
                 schedule tools, an experimental agent runtime selector, experimental Knowledge (a
                 persistent agent knowledge base + the
                 <code>/knowledge</code> browser), per-tool toggles to disable built-in agent tools,
-                keep the computer awake while agents run (on by default), desktop notifications, and
-                a Storage card (sizes + <strong>Prune now</strong>)
+                a <strong>Power</strong> card (<em
+                  >Keep the computer awake while agents are running</em
+                >
+                — on by default; the display can still turn off), desktop notifications, and a
+                Storage card (sizes + <strong>Prune now</strong>)
               </td>
             </tr>
             <tr>
@@ -297,9 +362,11 @@
             <tr>
               <td><strong>Models</strong></td>
               <td>
-                default model per mode, subagent, goal judge, and memory role; default thinking
-                level per mode; model packs with pack tuning (per-mode overrides, fallback pack,
-                preferred account per model)
+                default model per mode, subagent, goal judge (with the default goal
+                <strong>Max turns</strong> — 50 unless changed, and the plan card's starting limit),
+                and memory role (with observe/reflect thresholds); default thinking level per mode;
+                model packs with pack tuning (per-mode overrides, fallback pack, preferred account
+                per model)
               </td>
             </tr>
             <tr>
@@ -349,7 +416,9 @@
               <td><strong>Agents</strong></td>
               <td>
                 custom subagents — global by default, or project-specific via the scope toggle +
-                project picker (see below)
+                project picker (see below) — plus a <strong>Built-in subagents</strong> switch that
+                turns on the runtime's built-in explore/plan/execute subagents (used only when no
+                custom agents are defined)
               </td>
             </tr>
             <tr>
@@ -509,32 +578,38 @@
             folder on disk unless you tick the option to delete it too.
           </li>
           <li>
+            <strong>Hooks</strong> — lifecycle hooks (<code>.mastracode/hooks.json</code>, appended
+            after global hooks)
+          </li>
+          <li>
+            <strong>Commands</strong> — custom slash commands
+            (<code>.mastracode/commands/**/*.md</code>)
+          </li>
+          <li>
+            <strong>Instructions</strong> — agent instructions
+            (<code>.mastracode/agent-instructions.md</code>), standing guidance the agent reads on
+            every run
+          </li>
+          <li>
+            <strong>Knowledge notes</strong> — user-authored knowledge notes the agent always knows:
+            pinned, fetched on demand, or injected automatically by trigger keywords (see
+            <a href="using-the-app.html#knowledge">Knowledge notes</a>)
+          </li>
+          <li>
             <strong>Environment</strong> — per-project environment variables added to every agent
             run and terminal in the project. Saving restarts the project's active agents. Values are
             stored in plaintext in the app database — the secret toggle only masks display.
           </li>
           <li>
-            <strong>Knowledge</strong> — user-authored knowledge notes the agent always knows:
-            pinned, fetched on demand, or injected automatically by trigger keywords (see
-            <a href="using-the-app.html#knowledge">Knowledge notes</a>)
+            <strong>Resource</strong> — the memory resource id
+            (<code>.mastracode/database.json</code>)
           </li>
           <li>
-            <strong>Lifecycle hooks</strong> (<code>.mastracode/hooks.json</code>, appended after
-            global hooks)
-          </li>
-          <li>
-            <strong>Custom slash commands</strong> (<code>.mastracode/commands/**/*.md</code>)
-          </li>
-          <li>
-            <strong>Agent instructions</strong> (<code>.mastracode/agent-instructions.md</code>) —
-            standing guidance the agent reads on every run
-          </li>
-          <li><strong>Memory resource id</strong> (<code>.mastracode/database.json</code>)</li>
-          <li>
-            Installed <strong>skills and plugins</strong> — plugins that declare a configuration
-            schema get a generated settings form (toggles, text fields, and model pickers), written
-            back to the plugin's config. A <strong>Create plugin</strong> button scaffolds a new
-            plugin (name, id, and target directory, in global or project scope) ready to fill in
+            <strong>Plugins</strong> — installed skills and plugins. Plugins that declare a
+            configuration schema get a generated settings form (toggles, text fields, and model
+            pickers), written back to the plugin's config. A <strong>Create plugin</strong> button
+            scaffolds a new plugin (name, id, and target directory, in global or project scope)
+            ready to fill in
           </li>
           <li>
             <strong>Workflow definitions</strong> — list, run (with optional JSON input and per-step
@@ -622,9 +697,11 @@
         </ul>
         <p>
           Self-install works on packaged macOS builds. Elsewhere (or in dev builds) the app offers a
-          <strong>View release</strong> link instead. Update checks and the optional language-server
-          pack downloads you trigger yourself (Settings → Languages) are the only network traffic
-          Yardarm itself makes — everything else goes to the model providers you configured.
+          <strong>View release</strong> link instead. Yardarm itself only contacts GitHub Releases
+          (update checks, which you can turn off in Settings → About, and any language-server packs
+          you download), the npm registry (Settings → About checks whether a newer mastracode
+          exists), and Slack or Discord when you enable those bots. Everything else goes to the
+          model providers you configured.
         </p>
 
         <nav class="docs-footer-nav" aria-label="Docs pages">

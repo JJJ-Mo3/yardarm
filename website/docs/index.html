@@ -277,9 +277,11 @@ pnpm package     # unpacked app bundle, e.g. dist/mac-arm64/Yardarm.app</code></
           <li>
             Click <strong>Add project</strong> in the sidebar and pick a folder. It doesn't need to
             be a git repository yet — Yardarm will initialize what it needs. Yardarm also offers to
-            write <strong>agent instructions</strong> (an <code>AGENTS.md</code>) so the agent knows
-            the project's conventions from the first prompt — skip it or edit the file later in
-            Project Settings.
+            write <strong>agent instructions</strong> (saved to
+            <code>.mastracode/agent-instructions.md</code>, shared with the CLI; an existing
+            <code>AGENTS.md</code> or <code>CLAUDE.md</code> is still read) so the agent knows the
+            project's conventions from the first prompt — skip it or edit the file later in Project
+            Settings.
           </li>
           <li>
             Create a chat (<kbd>Cmd+N</kbd>). By default each chat gets its own

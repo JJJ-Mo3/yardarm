@@ -97,9 +97,12 @@
           stays on <code>localhost</code>. Each provider's own privacy policy governs that traffic.
         </li>
         <li>
-          <strong>Update checks</strong> — the app queries GitHub Releases for new versions. This is
-          the only network traffic Yardarm itself initiates, and automatic checks can be turned off
-          in Settings → About.
+          <strong>Update checks and downloads</strong> — the app queries GitHub Releases for new
+          versions (automatic checks can be turned off in Settings → About) and downloads any
+          language-server packs you choose to install from there. Settings → About also asks the npm
+          registry whether a newer mastracode exists. If you enable the Slack or Discord bots, the
+          app connects to those services with the tokens you provide. Yardarm itself initiates no
+          other network traffic.
         </li>
         <li>
           <strong>Voice dictation (optional, off by default)</strong> — if you enable it, audio is

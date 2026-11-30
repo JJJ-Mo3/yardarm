@@ -76,6 +76,11 @@
             <li><a href="#timeouts">Will slow models time out?</a></li>
             <li><a href="#context-window">What context window?</a></li>
             <li><a href="#worktrees">Why worktrees?</a></li>
+            <li><a href="#inbox">What needs my attention?</a></li>
+            <li><a href="#search">Find an old chat?</a></li>
+            <li><a href="#compare">Same task on different models?</a></li>
+            <li><a href="#steer">Correct the agent mid-run?</a></li>
+            <li><a href="#setup-approval">Setup commands didn't run?</a></li>
             <li><a href="#remote">Use Yardarm from my phone?</a></li>
             <li><a href="#factory">Factory tab requirements?</a></li>
             <li><a href="#uninstall">How do I uninstall?</a></li>
@@ -125,9 +130,10 @@
           With a local provider (Ollama, LM Studio, …) inference traffic stays on
           <code>localhost</code>. Mastra Code's cloud gateway is only contacted if you use models
           served through it. Voice dictation sends audio to the STT provider you selected, only
-          while you record. The only network traffic from Yardarm itself is the update check against
-          the project's GitHub Releases — Settings → About lets you turn automatic checks off. See
-          also the <a href="../privacy.html">privacy policy</a>.
+          while you record. Yardarm itself only contacts GitHub Releases (update checks, which you
+          can turn off in Settings → About, and any language-server packs you download), the npm
+          registry (Settings → About checks whether a newer mastracode exists), and Slack or Discord
+          when you enable those bots. See also the <a href="../privacy.html">privacy policy</a>.
         </p>
 
         <h2 id="cli-and-app">Can I use the CLI and the app at the same time?</h2>

@@ -99,9 +99,10 @@
           <code>.yardarm/worktree.json</code> in the repo, so the whole team shares them. Setup
           commands only run after you approve them, because the file lives in the repo and a pull or
           an agent edit can change it. Saving them in Project Settings → General approves them;
-          otherwise Yardarm shows the commands and asks once when you create a chat, and again
-          whenever they change. Chats created by scheduled runs or remote messages skip unapproved
-          commands.
+          otherwise Yardarm shows an <strong>Approve worktree setup?</strong> dialog listing them
+          (<strong>Approve and run</strong> / <strong>Skip</strong>) when you create a chat, and
+          again whenever they change. Chats created by scheduled runs or remote messages skip
+          unapproved commands.
         </p>
         <p>The same card and the same one-time approval cover two more lists:</p>
         <ul>
@@ -112,11 +113,12 @@
             existing files are never overwritten, symlinks, <code>.git</code> and
             <code>node_modules</code> are skipped, and at most 200 files / 25 MB are copied. A
             pattern without a <code>/</code> matches at the project root only — use
-            <code>**/.env.local</code> for any depth.
+            <code>**/.env.local</code> for any depth. If more files match than the cap, a notice
+            tells you to narrow the patterns.
           </li>
           <li>
             <strong>Worktree teardown commands</strong> — run in a chat's worktree right before it
-            is removed (e.g. <code>docker compose down</code>).
+            is removed (e.g. <code>docker compose down</code>); each gets 1 minute.
           </li>
         </ul>
         <pre><code>{
@@ -167,7 +169,7 @@
           The <strong>IDE</strong> tab (<kbd>Cmd+3</kbd>) is a file tree + Monaco editor scoped to
           the worktree. Open multiple files as tabs and save with <kbd>Cmd+S</kbd>. Images open as a
           preview, Markdown files get an <strong>Edit / Preview</strong> toggle, and CSV/TSV files a
-          <strong>Text / Table</strong> toggle.
+          <strong>Text / Table</strong> toggle (first 500 rows); SVGs get Edit / Preview too.
         </p>
         <ul>
           <li>
@@ -457,11 +459,12 @@
         <ol>
           <li>
             Open <strong>Settings → Voice</strong> and enable voice input with the
-            <strong>Cloud</strong> engine.
+            <strong>Cloud transcription</strong> engine.
           </li>
           <li>
             Pick an STT provider and model — OpenAI (Whisper, GPT-4o Transcribe), Groq (Whisper
-            large v3), Deepgram (Nova-3), and several other Whisper hosts are supported.
+            large v3), Deepgram (Nova-3), Mistral (Voxtral), and several other Whisper hosts are
+            supported.
           </li>
           <li>
             The provider's API key is a prerequisite: add it under Settings →

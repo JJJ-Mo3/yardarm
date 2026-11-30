@@ -188,7 +188,9 @@
             comes from Settings → Models). Turn the switch off to run the plan once. The card also
             shows the <strong>agent's estimate</strong> of how many turns the plan needs; the limit
             is prefilled with headroom above that estimate and never set below your default. It is
-            the agent's guess, not a measurement.
+            the agent's guess, not a measurement. The card names the <strong>Judge</strong> model
+            (Settings → Models → goal judge, or the chat's model), accepts 1–1000 turns, and warns
+            when your limit is below the agent's estimate.
           </li>
           <li>
             <strong>Questions from the agent</strong> appear as answer cards with options or a
@@ -418,8 +420,14 @@
         </p>
         <ul>
           <li><strong>Allow once</strong> — just this call.</li>
-          <li><strong>Always allow</strong> — this tool for the rest of the session.</li>
-          <li><strong>Deny</strong> — block it and tell the agent why, if you like.</li>
+          <li>
+            <strong>Always allow ⟨tool⟩</strong> — run it and auto-approve that tool from now on.
+            The rule is saved; review or change it under <code>/permissions</code>.
+          </li>
+          <li>
+            <strong>Deny</strong> — block it; <strong>Deny with feedback…</strong> also tells the
+            agent why.
+          </li>
         </ul>
         <p>
           For finer control, run <code>/permissions</code> to open the permissions panel: per
@@ -584,8 +592,9 @@
           </li>
           <li>
             <strong>PR checks</strong> — when the chat's branch has a pull/merge request, the
-            details panel shows its CI checks. <strong>Fix failing checks</strong> hands the
-            failures to the agent; <strong>Merge when ready</strong> turns on auto-merge.
+            details panel shows its CI checks. <strong>Fix failing checks</strong> puts the failing
+            checks, their links and (on GitHub) the end of the failed logs into the message box for
+            you to send; <strong>Merge when ready</strong> turns on auto-merge after you confirm.
           </li>
           <li>
             <strong>Open tasks</strong> — the merge and create-PR dialogs warn if the agent's task
@@ -616,8 +625,8 @@
           <li>
             A <strong>reviewer persona</strong> selector applies a named reviewer profile — e.g. a
             "security reviewer" or an "API-compatibility hawk" — defined in Project Settings →
-            General → Reviewers (a name plus instructions describing what that reviewer cares
-            about).
+            General → Reviewer personas (a name plus instructions describing what that reviewer
+            cares about).
           </li>
         </ul>
         <p>
@@ -772,6 +781,11 @@
           <code>/goal</code>) and describe the outcome you want. The agent keeps working across runs
           until an independent <strong>judge model</strong> agrees the goal is met — not just until
           the agent claims it is.
+        </p>
+        <p>
+          <strong>Plans are goals.</strong> Approving a plan in Plan mode sets that plan as the goal
+          automatically, with the turn limit you chose on the plan card, replacing any earlier goal
+          on the chat. You can pause, adjust, or clear it from the goal panel like any other goal.
         </p>
         <p>
           By default <strong>Set goal &amp; start</strong> kicks off a run toward the goal
@@ -931,8 +945,8 @@
 
         <h3>Knowledge notes (you write them)</h3>
         <p>
-          <strong>Knowledge notes</strong> (Project Settings → Knowledge) are durable, user-authored
-          facts the agent should always know about the project — "deploys go through
+          <strong>Knowledge notes</strong> (Project Settings → Knowledge notes) are durable,
+          user-authored facts the agent should always know about the project — "deploys go through
           <code>make release</code>", "never touch <code>legacy/</code>". Each note can be:
         </p>
         <ul>
@@ -965,8 +979,8 @@
         <p>
           <strong>Suggested notes</strong> — when you correct the agent or it learns something
           durable, it may end its reply with a suggestion; a card appears under the reply with
-          <strong>Save</strong> (lands in the Knowledge tab, unpinned, marked "suggested") and
-          <strong>Dismiss</strong>. On by default — turn off via
+          <strong>Save</strong> (lands in Project Settings → Knowledge notes, unpinned, marked
+          "suggested") and <strong>Dismiss</strong>. On by default — turn off via
           <strong>Suggest knowledge notes</strong> in Settings → Preferences.
         </p>
 
@@ -1101,14 +1115,20 @@
             (the reason is passed to the agent); when several are pending the bot lists them and you
             pick one with <code>approve &lt;n&gt;</code> / <code>deny &lt;n&gt; [reason…]</code>
           </li>
+          <li>
+            <code>yes</code> / <code>no</code> on their own are short for <code>approve</code> /
+            <code>deny</code> (with more words they are treated as a normal prompt)
+          </li>
         </ul>
         <p>
           When a run hits a tool approval or the agent asks a question, the bot relays it to every
           bound conversation. Questions are answered by simply replying; approvals are only ever
           resolved by an explicit <code>approve</code> or <code>deny</code> — a queued follow-up
           prompt never implicitly approves anything, and requests you handle in the app are marked
-          as handled. Bindings are listed (and deletable) at the bottom of Settings → Integrations;
-          deleting a bound chat in the app removes its bindings automatically.
+          as handled. An approval this conversation hasn't been shown yet is posted first, and you
+          answer again. Someone who isn't allowed gets one "Access denied" reply per conversation,
+          then the bot stays silent. Bindings are listed (and deletable) at the bottom of Settings →
+          Integrations; deleting a bound chat in the app removes its bindings automatically.
         </p>
 
         <nav class="docs-footer-nav" aria-label="Docs pages">

@@ -67,7 +67,7 @@ export function ApprovalCard({
             </Button>
           </Tip>
           <Tip
-            content={`Run it now and auto-approve every future ${approval.toolName} call in this project`}
+            content={`Run it now and auto-approve every future ${approval.toolName} call — the rule is saved; change it under /permissions`}
           >
             <Button
               size="sm"

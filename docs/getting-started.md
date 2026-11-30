@@ -79,8 +79,7 @@ pnpm dist        # installers into dist/ (dmg/zip, nsis, AppImage/deb)
 pnpm package     # unpacked app bundle, e.g. dist/mac-arm64/Yardarm.app
 ```
 
-Targets: macOS (arm64). Windows/Linux electron-builder config exists but is
-untested, and the bundled agent runtime is staged for the build machine's
+Targets: macOS (arm64), plus beta Linux and Windows (x64). The bundled agent runtime is staged for the build machine's
 platform — build on the platform you're targeting. Apps you build yourself are
 not quarantined and open normally.
 
@@ -159,7 +158,9 @@ dropdown means "connect something first".
 
 1. Click **Add project** in the sidebar and pick a folder. It doesn't need to
    be a git repository yet — Yardarm will initialize what it needs. Yardarm
-   also offers to write **agent instructions** (an `AGENTS.md`) so the agent
+   also offers to write **agent instructions** (saved to
+   `.mastracode/agent-instructions.md`; an existing `AGENTS.md` or `CLAUDE.md`
+   is still read) so the agent
    knows the project's conventions from the first prompt — skip it or edit
    the file later in Project Settings.
 2. Create a chat (`Cmd+N`). By default each chat gets its own **git
@@ -293,7 +294,8 @@ Unless auto-approve is on, the agent asks before sensitive actions (running
 commands, editing files, calling MCP tools). Each prompt offers:
 
 - **Allow once** — just this call.
-- **Always allow** — this tool for the rest of the session.
+- **Always allow ⟨tool⟩** — run it and auto-approve that tool from now on
+  (the rule is saved; change it under `/permissions`).
 - **Deny** — block it and tell the agent why, if you like.
 
 For finer control, run `/permissions` to open the permissions panel: per
@@ -819,7 +821,7 @@ command surface plus app commands. Highlights:
 | `/setup`                  | re-run the setup wizard            |
 | `/update`                 | check for app updates              |
 | `/browser`                | browser-tool settings              |
-| `/github`                 | GitHub signals integration         |
+| `/github`                 | PR subscriptions for this thread   |
 | `/observability`          | observability integration          |
 | `/prune`                  | prune old storage data             |
 | `/report-issue`           | report a mastracode issue          |

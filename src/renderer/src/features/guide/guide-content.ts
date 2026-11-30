@@ -27,7 +27,8 @@ the two stay in sync.
 
 The main window has a project sidebar on the left and a set of tabs across the top: **Chat**,
 **CLI**, **IDE**, **Changes**, **Terminal**, **Preview**, and **Factory**, plus icon
-buttons for the **Wiki**, **Analytics**, and this **Guide**. Switch tabs with ⌘1–⌘8 (⌘ on
+buttons for the **Wiki** and **Analytics**; this **Guide** opens from the book button at the
+bottom of the sidebar. Switch tabs with ⌘1–⌘8 (⌘ on
 macOS; use Ctrl on Windows/Linux throughout this guide); Factory and the Wiki are unnumbered —
 reach them from the tab bar or ⌘K.
 
@@ -40,7 +41,9 @@ settings section, or switch to another chat — all from the keyboard.
     title: 'Projects, chats & worktrees',
     body: `
 A **project** is a local git repository (add a folder or clone a repository via the sidebar).
-When you add one, Yardarm offers to write **agent instructions** (an \`AGENTS.md\`) so the
+When you add one, Yardarm offers to write **agent instructions** (saved to
+\`.mastracode/agent-instructions.md\`, shared with the CLI; an existing \`AGENTS.md\` or
+\`CLAUDE.md\` is still read) so the
 agent knows your project's conventions from the first prompt — you can skip it or edit the
 file later in Project Settings. Inside a project you create **chats** — independent
 conversations with the agent. Drag chats in the sidebar to reorder them; chats you haven't
@@ -73,8 +76,9 @@ right after it's checked out — one per line, e.g. \`npm install\`, so new chat
 dependencies ready. Each command gets 5 minutes and failures are logged but never block the
 chat. They're saved to \`.yardarm/worktree.json\` in the repo, so the whole team shares them.
 Because that file can change with a pull or an agent edit, commands only run after you approve
-them: saving them in Project Settings approves them, and otherwise Yardarm shows the commands
-and asks once when you create a chat (and again whenever they change). Chats created by
+them: saving them in Project Settings approves them, and otherwise Yardarm shows an
+**Approve worktree setup?** dialog (**Approve and run** / **Skip**) listing them when you
+create a chat (and again whenever they change). Chats created by
 scheduled runs or remote messages skip unapproved commands.
 
 Projects can be archived from the sidebar; archived projects are hidden but nothing is
@@ -196,6 +200,14 @@ type to filter long model lists. Models come from the providers you configured i
 local models (e.g. via Ollama) work too — models with at least a 64k context window are
 required, 128k+ recommended.
 
+**More slash commands.** \`/cost\` shows token usage per thread and \`/context\` (\`/ctx\`)
+audits what is filling the context window; \`/diff\` opens the Changes tab. Settings
+shortcuts: \`/settings\`, \`/theme\`, \`/api-keys\`, \`/login\` / \`/logout\` / \`/connect\`,
+\`/custom-providers\`, \`/mcp\`, \`/browser\`, \`/memory\`, \`/subagents\`, \`/setup\`.
+Project settings: \`/hooks\`, \`/commands\`, \`/resource\`, \`/skills\`, \`/plugins\`;
+\`/skill <name>\` runs a skill. \`/report-issue\` opens a mastracode bug report and
+\`/help\` lists everything.
+
 ### Working across chats
 
 - **Inbox** (\`/inbox\`, ⌘I, or the inbox button at the bottom of the sidebar) — every chat
@@ -231,9 +243,15 @@ The color-coded mode selector controls how the agent behaves:
   the default comes from Settings → Models). Turn the switch off to run the plan once. The
   card also shows the **agent's estimate** of how many turns the plan needs; the limit is
   prefilled with headroom above that estimate and never set below your default. It is the
-  agent's guess, not a measurement — treat it as a guide.
+  agent's guess, not a measurement — treat it as a guide. The card names the **Judge** model
+  (Settings → Models → goal judge, or the chat's model), accepts 1–1000 turns, and warns when
+  your limit is below the agent's estimate.
 - **Build** — the default working mode. The agent edits files and runs tools to do the work.
 - **Fast** — quicker, lighter responses for small tasks.
+
+Switch with the mode selector or \`/plan\`, \`/build\`, \`/fast\` (\`/mode <name>\`);
+\`/model\` and \`/models\` pick a model, \`/think <level>\` sets the thinking level, and
+\`/yolo\` toggles auto-approve.
 
 A common flow for larger changes: start in Plan, review the plan card, then let the agent
 switch to Build to implement it.
@@ -357,7 +375,8 @@ app and survive restarts.
     title: 'Threads, forking & split view',
     body: `
 Each chat can hold multiple **threads** (conversation tabs). Open the thread switcher with ⌘P
-to jump between them, create new ones, or open a thread in a new tab.
+to jump between them, create new ones, or open a thread in a new tab. From the keyboard:
+\`/threads\` (also \`/resume\`), \`/new\`, \`/clone\`, and \`/rename\`.
 
 - **Fork from a message** — branch the conversation from any earlier message to explore an
   alternative approach without losing the original. Forked tabs carry a small fork icon, and
@@ -403,7 +422,7 @@ root).
   finding carries a **severity tag** (critical / major / minor / nit) and a **confidence
   tag**. A **reviewer persona** selector steers the review — personas are named reviewer
   profiles (e.g. "security reviewer", "API-compatibility hawk") you define in Project
-  Settings → General → Reviewers.
+  Settings → General → Reviewer personas.
 - **Quote diff lines** — select text in any diff and a floating **Quote** button appears:
   it drops the selection into the chat composer as an attachment named after the file and
   switches to the Chat tab, so you can ask about exactly those lines.
@@ -428,8 +447,9 @@ root).
   prompt asking the agent to merge the base branch into the chat's branch and fix the
   conflicts there.
 - **PR checks** — when the chat's branch has a pull/merge request, the details panel shows
-  its CI checks. **Fix failing checks** hands the failures to the agent; **Merge when ready**
-  turns on auto-merge.
+  its CI checks. **Fix failing checks** puts the failing checks, their links and (on
+  GitHub) the end of the failed logs into the message box for you to send; **Merge when
+  ready** turns on auto-merge after you confirm.
 - **Open tasks** — the merge and create-PR dialogs warn if the agent's task list still has
   unfinished items.
 `
@@ -530,7 +550,7 @@ Language servers come in three tiers:
   Rails smarts come from your project's ruby-lsp-rails gem.
 
 **Previews.** Image files open as an image preview. Markdown files get an **Edit / Preview**
-toggle, and CSV/TSV files a **Text / Table** toggle (first 500 rows).
+toggle (SVGs too), and CSV/TSV files a **Text / Table** toggle (first 500 rows).
 `
   },
   {
@@ -734,8 +754,8 @@ the chosen note's body to your prompt as a text chip — handy for notes you wan
 specific prompt without pinning or triggers.
 
 **Suggested notes** — when you correct the agent or it learns something durable, it may end
-its reply with a suggestion; a card appears under the reply with **Save** (lands in the
-Knowledge tab, unpinned, marked "suggested") and **Dismiss**. On by default — turn off via
+its reply with a suggestion; a card appears under the reply with **Save** (lands in
+Project Settings → Knowledge notes, unpinned, marked "suggested") and **Dismiss**. On by default — turn off via
 **Suggest knowledge notes** in Settings → Preferences.
 
 ### Agent knowledge base (the agent writes it)
@@ -811,11 +831,15 @@ The first word of a message is checked against the commands; anything else is a 
 - \`unbind\` — remove the binding
 - \`approve\` / \`deny [reason…]\` — resolve the pending tool approval; when several are
   pending the bot lists them and you pick one with \`approve <n>\` / \`deny <n> [reason…]\`
+- \`yes\` / \`no\` on their own are short for \`approve\` / \`deny\` (with more words they
+  are treated as a normal prompt)
 
 Tool approvals and agent questions are relayed to every bound conversation. Questions are
 answered by simply replying; approvals are only resolved by an explicit \`approve\` or
 \`deny\` — a follow-up prompt never implicitly approves anything. Requests you handle in the
-app are marked as handled remotely too.
+app are marked as handled remotely too. An approval this conversation hasn't been shown yet
+is posted first, and you answer again. Someone who isn't allowed gets one "Access denied"
+reply per conversation, then the bot stays silent.
 
 ### Setup in one minute
 
@@ -856,11 +880,14 @@ doesn't guess.
     body: `
 App settings (⌘,) — most of these are shared with the \`mastracode\` CLI:
 
-- **Appearance** — light/dark/system theme.
+- **Appearance** — light/dark/system theme, plus a *Show raw agent event debug pane* switch
+  for troubleshooting.
 - **Languages** — downloadable language-server packs that power IDE diagnostics.
 - **Keyboard** — rebind the app shortcuts (command palette, find, split panes, …). ⌘1–8 tab
   switching is fixed.
-- **Preferences** — agent behavior defaults (auto-approve, sandbox, **confidence ratings** —
+- **Preferences** — agent behavior defaults (YOLO auto-approve, CLI theme, default thinking
+  level, quiet-mode tool previews, the new-chat sandbox and its network switch,
+  **auto-continue unfinished tasks** — off by default — **confidence ratings** —
   the colored chip, on by default — **verify work before finishing**, off by default,
   **follow-up suggestions** — the next-step chips under replies, on by default — and
   **suggest knowledge notes** — the save-a-note card, on by default),
@@ -886,7 +913,9 @@ App settings (⌘,) — most of these are shared with the \`mastracode\` CLI:
   automatically; a stored key takes precedence, so saving one mode clears the other. Export
   new variables in your shell profile and relaunch the app to pick them up. Like with the
   CLI, referenced variables are visible to shell commands the agent runs.
-- **Models** — pick default models per mode, subagent, goal judge, and memory role, set a
+- **Models** — pick default models per mode, subagent, goal judge (with the default goal
+  **Max turns** — 50 unless you change it, and the plan card's starting limit), and memory
+  role (with its observe/reflect thresholds), set a
   **default thinking level per mode**, and — when a model pack is active — tune the pack:
   per-mode model overrides, a **fallback pack** used when the pack's provider is exhausted
   or down, and (with multiple logins for a provider) a preferred account per model.
@@ -913,13 +942,14 @@ App settings (⌘,) — most of these are shared with the \`mastracode\` CLI:
   project-specific subagents. A Templates section lists ready-made subagents — team roles
   (product manager, developer, QA, …) and domain specialists (SaaS, mobile, AI apps, …) —
   added with one click and editable like any other. \`/subagents\` opens this tab.
-- **About** — versions, bundled runtime updates, installing/updating the global
+- **About** — versions, the bundled runtime version (and whether a newer one is coming in an
+  app update), installing/updating the global
   \`mastracode\` CLI, storage pruning (\`/prune\` — clear out old threads, traces, and
   logs), and "Run setup again" to redo onboarding.
 
 **Project settings** (gear on the project row) cover per-project hooks, custom slash
-commands, agent instructions, **knowledge notes** (see Knowledge notes), resources, plugins,
-and workflows — plugins with configuration schemas get generated settings forms,
+commands, agent instructions, **knowledge notes** (see Knowledge notes), an environment,
+resources, plugins, and **workflow definitions** — plugins with configuration schemas get generated settings forms,
 **Create plugin** scaffolds a new plugin for you, and the **Workflow definitions** tab runs
 and manages the agent's stored workflow definitions (the \`/workflows\` library is the
 separate, app-managed set of run-books built on them). An **Environment** tab holds per-project
@@ -1071,8 +1101,8 @@ commands, or enable auto-approve for a trusted chat — optionally combined with
 
 ### How do I update the agent runtime?
 
-Settings → About shows the bundled runtime version and an update indicator when a newer one
-is available.
+Settings → About shows the bundled runtime version and notes when a newer mastracode is out.
+The runtime ships inside the app, so it updates with the next app update.
 
 ### How do I update the app itself?
 
