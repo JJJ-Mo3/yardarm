@@ -72,6 +72,8 @@ export type HostCommand =
    * approval / suspension / abort is parked (sending would decline the gate).
    */
   | { t: 'steer'; reqId: string; text: string; files?: FileAttachment[] }
+  /** Main's answer to a host 'resize-image' request (no data = could not resize). */
+  | { t: 'resizeImageResult'; reqId: string; data?: string; mediaType?: string }
   | { t: 'getPermissions'; reqId: string }
   | {
       t: 'setPermission'
@@ -263,6 +265,13 @@ export type HostMessage =
     }
   /** Cumulative estimated tokens saved by prompt compression since host start. */
   | { t: 'compression-stats'; tokensSaved: number }
+  /**
+   * Ask main to downscale an image (base64) a provider would reject — hosts
+   * have no image codec. Answered with a 'resizeImageResult' command.
+   */
+  | { t: 'resize-image'; reqId: string; data: string; mediaType: string; maxEdge: number }
+  /** The image guard changed images in an outgoing prompt (shown once in the transcript). */
+  | { t: 'image-guard'; resized: number; dropped: number }
   /** Authorization URL for a pending mcpAuthenticate flow. */
   | { t: 'mcp-auth-url'; serverName: string; url: string }
   /** The SDK's background poll updated GitHub-installed plugins. */

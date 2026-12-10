@@ -69,6 +69,7 @@
             <li><a href="#agent-wont-start">The agent won't start</a></li>
             <li><a href="#no-models">No models in the dropdown</a></li>
             <li><a href="#max-output">"Maximum output length" error</a></li>
+            <li><a href="#large-images">An image was too large</a></li>
             <li><a href="#network-error">Network-ish error mid-task</a></li>
             <li><a href="#worktree-fails">Worktree creation fails</a></li>
             <li><a href="#dev-server-ports">Two dev servers clash</a></li>
@@ -135,6 +136,16 @@
           <a href="faq.html#context-window">What context window do I need for a local model?</a> —
           and start a new chat to reset the conversation. Even a large window fills up eventually in
           long sessions.
+        </p>
+
+        <h2 id="large-images">An image was too large for the model</h2>
+        <p>
+          Model providers reject a request when an image is over about 8000 pixels on a side (2000
+          once a conversation holds many images) or roughly 5 MB. Yardarm checks every image before
+          it is sent — attachments, files the agent opens, and browser screenshots — and downscales
+          oversized ones automatically; a line in the transcript says when it did. If an image can't
+          be decoded (some less common formats), it is left out and the agent is told why, so the
+          run continues; ask it to make a smaller copy of the file.
         </p>
 
         <h2 id="network-error">A run ended with a network-ish error mid-task</h2>

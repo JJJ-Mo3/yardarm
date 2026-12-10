@@ -6,7 +6,7 @@
  * This is the single integration point with the mastracode SDK.
  */
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
@@ -39,6 +39,7 @@ import {
   type AuthStorageLike
 } from './auth-token-refresh'
 import { createCompressionProcessor } from './compression-processor'
+import { guardPromptImages, type GuardPromptMessage, type ResizedImage } from './image-guard'
 import {
   fallbackLanguageId,
   findExecutable,
@@ -781,6 +782,70 @@ async function main(): Promise<void> {
     }
   })
 
+  // Image guard: providers reject a whole request when one image is too large
+  // (see image-guard.ts). Hosts have no image codec, so resizing is delegated
+  // to main; results are cached because the same image is re-sent every step.
+  const pendingResizes = new Map<string, (res: ResizedImage | null) => void>()
+  const resizeCache = new Map<string, ResizedImage | null>()
+  const RESIZE_CACHE_MAX = 40
+  const resizeViaMain = (
+    data: Uint8Array,
+    mediaType: string,
+    maxEdge: number
+  ): Promise<ResizedImage | null> => {
+    const key = `${maxEdge}:${createHash('sha1').update(data).digest('hex')}`
+    if (resizeCache.has(key)) return Promise.resolve(resizeCache.get(key) ?? null)
+    return new Promise<ResizedImage | null>((resolve) => {
+      const reqId = randomUUID()
+      const settle = (res: ResizedImage | null): void => {
+        if (!pendingResizes.delete(reqId)) return
+        clearTimeout(timer)
+        resizeCache.set(key, res)
+        if (resizeCache.size > RESIZE_CACHE_MAX) {
+          const oldest = resizeCache.keys().next().value
+          if (oldest !== undefined) resizeCache.delete(oldest)
+        }
+        resolve(res)
+      }
+      // Never hang a model call on main: give up and let the guard drop the image.
+      const timer = setTimeout(() => settle(null), 20_000)
+      pendingResizes.set(reqId, settle)
+      post({
+        t: 'resize-image',
+        reqId,
+        data: Buffer.from(data).toString('base64'),
+        mediaType,
+        maxEdge
+      })
+    })
+  }
+  /** Prompts already reported, so a re-sent image is only announced once. */
+  const reportedGuardKeys = new Set<string>()
+  const imageGuardProcessor = {
+    id: 'yardarm-image-guard',
+    processLLMRequest: async ({
+      prompt
+    }: {
+      prompt: GuardPromptMessage[]
+    }): Promise<{ prompt: GuardPromptMessage[] } | undefined> => {
+      if (!Array.isArray(prompt)) return undefined
+      try {
+        const result = await guardPromptImages(prompt, resizeViaMain)
+        if (!result.changed) return undefined
+        const reportKey = `${result.resized}:${result.dropped}:${resizeCache.size}`
+        if (!reportedGuardKeys.has(reportKey)) {
+          reportedGuardKeys.add(reportKey)
+          post({ t: 'image-guard', resized: result.resized, dropped: result.dropped })
+        }
+        return { prompt: result.prompt }
+      } catch (err) {
+        // The guard is best-effort; a failure must never block the request.
+        post({ t: 'log', level: 'error', msg: `image guard failed: ${String(err)}` })
+        return undefined
+      }
+    }
+  }
+
   /** Max characters returned per retrieve_full_output call (offset paginates). */
   const RETRIEVAL_CHUNK_CHARS = 20_000
   const retrievalTool = {
@@ -886,7 +951,8 @@ async function main(): Promise<void> {
       // plan card sets the approved plan as the goal (session manager
       // setPlanGoal) unless the user turns that off for the approval, so the
       // plan-mode prompt asks for goal-ready plans with verifiable outcomes.
-      inputProcessors: [compression.processor as never],
+      // Image guard first, so compression sees the already-fixed prompt.
+      inputProcessors: [imageGuardProcessor as never, compression.processor as never],
       extraTools: {
         [RETRIEVAL_TOOL_NAME]: retrievalToolInstance as never,
         // Only exposed when there are lookup notes — the prompt block that
@@ -1665,6 +1731,20 @@ async function main(): Promise<void> {
               return { delivered: true, mode: 'persisted' }
             })
             break
+          case 'resizeImageResult': {
+            const settle = pendingResizes.get(cmd.reqId)
+            if (settle) {
+              settle(
+                cmd.data && cmd.mediaType
+                  ? {
+                      data: new Uint8Array(Buffer.from(cmd.data, 'base64')),
+                      mediaType: cmd.mediaType
+                    }
+                  : null
+              )
+            }
+            break
+          }
           case 'steer':
             await respond(cmd.reqId, async () => {
               // Same holds as ideNote: a user message sent mid-run declines a

@@ -4,7 +4,9 @@ import {
   countUnfinishedTasks,
   tasksFingerprint,
   buildTasksContinuePrompt,
-  AUTO_CONTINUE_MAX_ROUNDS
+  decideAutoContinue,
+  AUTO_CONTINUE_MAX_ROUNDS,
+  AUTO_CONTINUE_STALL_ROUNDS
 } from './auto-continue'
 
 describe('resolveAutoContinue', () => {
@@ -81,5 +83,45 @@ describe('buildTasksContinuePrompt', () => {
 describe('AUTO_CONTINUE_MAX_ROUNDS', () => {
   it('is a sane positive budget', () => {
     expect(AUTO_CONTINUE_MAX_ROUNDS).toBeGreaterThan(0)
+  })
+})
+
+describe('decideAutoContinue', () => {
+  const base = { rounds: 2, tasksUnchanged: true, toolCalls: 5, stalledRounds: 0 }
+
+  it('always continues the first round and whenever the task list changed', () => {
+    expect(decideAutoContinue({ ...base, rounds: 0, toolCalls: 0 })).toEqual({
+      action: 'continue',
+      stalledRounds: 0
+    })
+    expect(decideAutoContinue({ ...base, tasksUnchanged: false, stalledRounds: 2 })).toEqual({
+      action: 'continue',
+      stalledRounds: 0
+    })
+  })
+
+  it('tolerates working rounds that left the list unchanged, up to the stall limit', () => {
+    expect(decideAutoContinue(base)).toEqual({ action: 'continue', stalledRounds: 1 })
+    expect(decideAutoContinue({ ...base, stalledRounds: 1 })).toEqual({
+      action: 'continue',
+      stalledRounds: 2
+    })
+    expect(decideAutoContinue({ ...base, stalledRounds: AUTO_CONTINUE_STALL_ROUNDS - 1 })).toEqual({
+      action: 'stop',
+      reason: 'stalled'
+    })
+  })
+
+  it('stops at once when a round did no work at all', () => {
+    expect(decideAutoContinue({ ...base, toolCalls: 0 })).toEqual({
+      action: 'stop',
+      reason: 'idle'
+    })
+  })
+
+  it('stops when the per-prompt budget is used up, even with progress', () => {
+    expect(
+      decideAutoContinue({ ...base, rounds: AUTO_CONTINUE_MAX_ROUNDS, tasksUnchanged: false })
+    ).toEqual({ action: 'stop', reason: 'budget' })
   })
 })

@@ -403,8 +403,11 @@
           It never fires after you press Stop, after an error or stall, or while the agent is
           waiting on a question or approval — only after a clean finish with work left. Two safeties
           stop runaway loops: a budget of 25 rounds per prompt (any message from you re-arms it),
-          and a no-progress check — if a round changes nothing on the task list, auto-continue stops
-          and tells you.
+          and a no-progress check — it stops at once if a round does no work at all, and pauses
+          after three rounds in a row that finish without completing a task (a single round often
+          works on one large task without finishing it, so one unchanged list is not treated as a
+          stall). While a goal is active, the goal's judge decides whether the agent continues and
+          auto-continue stands down.
         </p>
         <p>
           Off by default. Enable it globally in Settings → <strong>Preferences</strong> (<strong

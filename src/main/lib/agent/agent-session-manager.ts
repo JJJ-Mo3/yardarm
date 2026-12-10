@@ -30,11 +30,14 @@ import { isStallError } from '../../../shared/stall-error'
 import { withChatPortEnv } from '../../../shared/chat-port'
 import { splitPlanGoal } from '../../../shared/plan-goal'
 import { splitPlanRejectionFeedback } from './plan-rejection'
+import { resizeImageForModel } from './image-resize'
 import { resolveVerifyWork } from '../../../shared/verification'
 import {
   AUTO_CONTINUE_MAX_ROUNDS,
+  AUTO_CONTINUE_STALL_ROUNDS,
   buildTasksContinuePrompt,
   countUnfinishedTasks,
+  decideAutoContinue,
   resolveAutoContinue,
   tasksFingerprint
 } from '../../../shared/auto-continue'
@@ -210,6 +213,16 @@ export class AgentSessionManager {
    */
   private tasksContinueRounds = new Map<string, number>()
   private tasksContinueFingerprint = new Map<string, string>()
+  /** Consecutive auto-continue rounds that left the task list unchanged. */
+  private tasksContinueStalled = new Map<string, number>()
+  /** Tool-call ids seen during the current run — "did this round do any work?". */
+  private roundToolCalls = new Map<string, Set<string>>()
+  /**
+   * Subchats whose goal is active as far as this session has seen. While a
+   * goal is active its judge decides whether the agent continues, so tasks
+   * auto-continue stands down instead of sending competing prompts.
+   */
+  private activeGoals = new Set<string>()
   /** Pending per-subchat debounce timers for mid-run IDE-note delivery. */
   private ideNoteTimers = new Map<string, NodeJS.Timeout>()
   /**
@@ -755,6 +768,21 @@ export class AgentSessionManager {
     const translator = new EventTranslator({
       emit: (ev) => {
         throttle.emit(ev)
+        // Auto-continue bookkeeping: what the current run did, and whether a
+        // goal (whose judge owns continuation) is active.
+        if (ev.type === 'run-started') {
+          this.roundToolCalls.set(subchatId, new Set())
+        } else if (ev.type === 'message-upsert' && ev.message.role === 'assistant') {
+          const seen = this.roundToolCalls.get(subchatId)
+          if (seen) {
+            for (const part of ev.message.parts) {
+              if (part.type === 'tool-call') seen.add(part.toolCallId)
+            }
+          }
+        } else if (ev.type === 'goal-update') {
+          if (ev.goal.status === 'active') this.activeGoals.add(subchatId)
+          else this.activeGoals.delete(subchatId)
+        }
         // A resolved approval/suspension unblocks held IDE-edit notes — the
         // host declined to signal past that gate, so retry now.
         if (
@@ -957,6 +985,31 @@ export class AgentSessionManager {
             if (msg.ok) req.resolve(msg.data)
             else req.reject(new Error(msg.error ?? 'Agent host request failed'))
           }
+          break
+        }
+        case 'resize-image': {
+          const resized = resizeImageForModel(Buffer.from(msg.data, 'base64'), msg.maxEdge)
+          this.sendCommand(handle, {
+            t: 'resizeImageResult',
+            reqId: msg.reqId,
+            data: resized?.data.toString('base64'),
+            mediaType: resized?.mediaType
+          })
+          break
+        }
+        case 'image-guard': {
+          const parts: string[] = []
+          if (msg.resized > 0) {
+            parts.push(
+              `${msg.resized} oversized image${msg.resized === 1 ? ' was' : 's were'} downscaled to fit the model's size limit`
+            )
+          }
+          if (msg.dropped > 0) {
+            parts.push(
+              `${msg.dropped} image${msg.dropped === 1 ? '' : 's'} could not be downscaled and ${msg.dropped === 1 ? 'was' : 'were'} left out (the agent was told why)`
+            )
+          }
+          if (parts.length > 0) this.insertMarker(subchatId, `${parts.join('; ')}.`)
           break
         }
         case 'compression-stats':
@@ -1362,6 +1415,7 @@ export class AgentSessionManager {
     this.stallRetried.delete(subchatId)
     this.tasksContinueRounds.delete(subchatId)
     this.tasksContinueFingerprint.delete(subchatId)
+    this.tasksContinueStalled.delete(subchatId)
     this.recordUserMessage(
       subchatId,
       (displayText ?? content) + attachmentNote,
@@ -1558,6 +1612,7 @@ export class AgentSessionManager {
     this.stallRetried.delete(subchatId)
     this.tasksContinueRounds.delete(subchatId)
     this.tasksContinueFingerprint.delete(subchatId)
+    this.tasksContinueStalled.delete(subchatId)
     const attachmentNote = files?.length
       ? `\n\n[${files.length} file${files.length === 1 ? '' : 's'} attached]`
       : ''
@@ -1687,25 +1742,32 @@ export class AgentSessionManager {
     if (remaining === 0) {
       this.tasksContinueRounds.delete(subchatId)
       this.tasksContinueFingerprint.delete(subchatId)
+      this.tasksContinueStalled.delete(subchatId)
       return
     }
     if (!this.getAutoContinue(subchatId).effective) return
+    // An active goal's judge decides whether the agent keeps going.
+    if (this.activeGoals.has(subchatId)) return
     const rounds = this.tasksContinueRounds.get(subchatId) ?? 0
-    if (rounds >= AUTO_CONTINUE_MAX_ROUNDS) {
-      this.insertMarker(
-        subchatId,
-        `Auto-continue paused after ${AUTO_CONTINUE_MAX_ROUNDS} rounds — send a message to resume`
-      )
-      return
-    }
     const fingerprint = tasksFingerprint(tasks)
-    if (rounds > 0 && this.tasksContinueFingerprint.get(subchatId) === fingerprint) {
+    const decision = decideAutoContinue({
+      rounds,
+      tasksUnchanged: this.tasksContinueFingerprint.get(subchatId) === fingerprint,
+      toolCalls: this.roundToolCalls.get(subchatId)?.size ?? 0,
+      stalledRounds: this.tasksContinueStalled.get(subchatId) ?? 0
+    })
+    if (decision.action === 'stop') {
       this.insertMarker(
         subchatId,
-        'Auto-continue stopped — the last round made no task progress. Send a message to resume.'
+        decision.reason === 'budget'
+          ? `Auto-continue paused after ${AUTO_CONTINUE_MAX_ROUNDS} rounds — send a message to resume`
+          : decision.reason === 'idle'
+            ? 'Auto-continue stopped — the agent ended its last round without doing any work or updating the task list. Send a message to resume.'
+            : `Auto-continue paused — ${AUTO_CONTINUE_STALL_ROUNDS} rounds in a row finished without completing a task. Send a message to resume, or tell the agent what is blocking it.`
       )
       return
     }
+    this.tasksContinueStalled.set(subchatId, decision.stalledRounds)
     this.tasksContinueRounds.set(subchatId, rounds + 1)
     this.tasksContinueFingerprint.set(subchatId, fingerprint)
     this.awaitingRunStart.add(subchatId)
@@ -1790,6 +1852,7 @@ export class AgentSessionManager {
         judgeModelId,
         maxRuns: goal.maxRuns
       })
+      this.activeGoals.add(subchatId)
       this.insertMarker(
         subchatId,
         `The approved plan is now the goal — the agent keeps working until it is done, up to ${goal.maxRuns} turns.`
@@ -2366,7 +2429,11 @@ export class AgentSessionManager {
   /** The active thread's durable goal objective, or null. */
   async goalGet(subchatId: string): Promise<GoalInfo | null> {
     const handle = await this.ensureHost(subchatId)
-    return this.request<GoalInfo | null>(handle, { t: 'goalGet', reqId: randomUUID() })
+    const goal = await this.request<GoalInfo | null>(handle, { t: 'goalGet', reqId: randomUUID() })
+    // Keeps the auto-continue stand-down in sync after a host restart.
+    if (goal?.status === 'active') this.activeGoals.add(subchatId)
+    else this.activeGoals.delete(subchatId)
+    return goal
   }
 
   async goalSet(
@@ -2383,6 +2450,7 @@ export class AgentSessionManager {
       judgeModelId,
       maxRuns
     })
+    this.activeGoals.add(subchatId)
     this.insertMarker(subchatId, `Goal set: ${objective}`)
     return goal
   }
@@ -2390,6 +2458,7 @@ export class AgentSessionManager {
   async goalClear(subchatId: string): Promise<void> {
     const handle = await this.ensureHost(subchatId)
     await this.request<null>(handle, { t: 'goalClear', reqId: randomUUID() })
+    this.activeGoals.delete(subchatId)
     this.insertMarker(subchatId, 'Goal cleared')
   }
 
@@ -2404,6 +2473,8 @@ export class AgentSessionManager {
       reqId: randomUUID(),
       ...patch
     })
+    if (goal?.status === 'active') this.activeGoals.add(subchatId)
+    else this.activeGoals.delete(subchatId)
     // Markers only for status changes; config tweaks stay silent (omSet precedent).
     if (patch.status && goal) {
       this.insertMarker(subchatId, patch.status === 'paused' ? 'Goal paused' : 'Goal resumed')

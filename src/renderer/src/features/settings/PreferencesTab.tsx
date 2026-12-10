@@ -578,11 +578,12 @@ export function PreferencesTab(): React.JSX.Element {
             When a run ends normally but the agent&apos;s task list still has unfinished items,
             Yardarm automatically sends a hidden &quot;continue&quot; so long task lists keep moving
             without you re-prompting. Never fires after you press Stop, on errors, or while the
-            agent is waiting on you; stops after 25 rounds per prompt or when a round makes no task
-            progress. Each chat&apos;s ⋯ menu can override it.
+            agent is waiting on you; stops after 25 rounds per prompt, when a round does no work, or
+            after three rounds in a row without completing a task. Stands down while a goal is
+            active. Each chat&apos;s ⋯ menu can override it.
           </div>
         </div>
-        <Tip content="Resume runs automatically while the task list has unfinished items — stops after 25 rounds or when no progress is made; a per-chat Default/On/Off override lives in the chat's ⋯ menu">
+        <Tip content="Resume runs automatically while the task list has unfinished items — stops after 25 rounds, when a round does no work, or after three rounds without completing a task; a per-chat Default/On/Off override lives in the chat's ⋯ menu">
           <label className="flex w-fit items-center gap-2 text-xs">
             <Switch
               checked={autoContinueEnabled}

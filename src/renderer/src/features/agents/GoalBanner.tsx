@@ -1,9 +1,11 @@
 /**
- * Active-goal banner (/goal). Shows the thread's objective, judge, run
- * progress and the latest evaluation; clears via the X button.
+ * Active-goal strip (/goal), rendered between the chat header and the
+ * transcript like the task checklist: a "Goal" header row with status and
+ * run progress that collapses the objective, judge and latest evaluation
+ * behind a chevron. Pause/resume and clear stay reachable when collapsed.
  */
 import React, { useEffect, useState } from 'react'
-import { Pause, Play, Target, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Pause, Play, Target, X } from 'lucide-react'
 import { trpc } from '../../lib/trpc'
 import { cn } from '../../lib/utils'
 import { Tip } from '../../components/ui/tooltip'
@@ -42,6 +44,8 @@ export function GoalBanner({
 
   // Long objectives are clamped so the banner never crowds the transcript.
   const [expanded, setExpanded] = useState(false)
+  // Whole strip collapsed to its header row (same control as the task checklist).
+  const [collapsed, setCollapsed] = useState(false)
   useEffect(() => {
     setExpanded(false)
   }, [subchatId])
@@ -52,82 +56,107 @@ export function GoalBanner({
   const isLong = g.objective.length > 240
 
   return (
-    <div className="flex items-start gap-2 border-b border-border bg-accent/30 px-4 py-1.5">
-      <Target size={12} className="mt-0.5 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div
-          className={cn(
-            'text-[11px] selectable break-words',
-            isLong && !expanded && 'line-clamp-2',
-            isLong && expanded && 'max-h-40 overflow-y-auto'
-          )}
-        >
-          <span className="font-medium">Goal:</span> {g.objective}
-        </div>
-        <div className="text-[10px] text-muted-foreground selectable">
-          <span className={cn('font-medium', STATUS_STYLES[g.status])}>{g.status}</span>
-          {' · '}run {g.runsUsed}
-          {g.maxRuns ? `/${g.maxRuns}` : ''}
-          {g.judgeModelId ? ` · judge ${g.judgeModelId}` : ''}
-          {g.pausedReason ? ` · paused: ${g.pausedReason}` : ''}
-          {live?.reason
-            ? ` · last eval: ${live.passed ? 'passed' : 'not yet'} — ${live.reason}`
-            : ''}
-          {g.status === 'active' && !running ? ' · waiting for your next message' : ''}
-        </div>
-        {isLong && (
-          <Tip content={expanded ? 'Collapse the goal text' : 'Show the full goal text'}>
-            <button
-              onClick={() => setExpanded((v) => !v)}
-              className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              {expanded ? 'Show less' : 'Show more'}
-            </button>
+    <div className="border-b border-border bg-accent/30">
+      <div className="flex items-center gap-2 px-4 py-1.5">
+        <Tip content={collapsed ? 'Show the goal details' : 'Hide the goal details'}>
+          <button
+            onClick={() => setCollapsed((c) => !c)}
+            aria-expanded={!collapsed}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            {collapsed ? (
+              <ChevronRight size={11} className="shrink-0" />
+            ) : (
+              <ChevronDown size={11} className="shrink-0" />
+            )}
+            <Target size={11} className="shrink-0" />
+            <span className="font-medium">Goal</span>
+            <span className={cn('font-medium', STATUS_STYLES[g.status])}>{g.status}</span>
+            <span className="shrink-0">
+              run {g.runsUsed}
+              {g.maxRuns ? `/${g.maxRuns}` : ''}
+            </span>
+            {collapsed && <span className="truncate">· {g.objective}</span>}
+          </button>
+        </Tip>
+        {g.status !== 'done' && (
+          <Tip
+            content={
+              g.status === 'paused'
+                ? 'Resume this goal — the agent picks the work back up right away'
+                : 'Pause this goal — the judge stops evaluating until you resume'
+            }
+          >
+            <span className="inline-flex">
+              <button
+                disabled={goalUpdate.isPending}
+                aria-label={g.status === 'paused' ? 'Resume goal' : 'Pause goal'}
+                onClick={() =>
+                  goalUpdate.mutate({
+                    subchatId,
+                    status: g.status === 'paused' ? 'active' : 'paused'
+                  })
+                }
+                className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                {g.status === 'paused' ? <Play size={12} /> : <Pause size={12} />}
+              </button>
+            </span>
           </Tip>
         )}
-        {(goalUpdate.error ?? goalClear.error) && (
-          <div className="text-xs text-destructive selectable">
-            {(goalUpdate.error ?? goalClear.error)?.message}
-          </div>
-        )}
-      </div>
-      {g.status !== 'done' && (
-        <Tip
-          content={
-            g.status === 'paused'
-              ? 'Resume this goal — the agent picks the work back up right away'
-              : 'Pause this goal — the judge stops evaluating until you resume'
-          }
-        >
+        <Tip content="Clear this goal — the judge stops evaluating runs against it">
           <span className="inline-flex">
             <button
-              disabled={goalUpdate.isPending}
-              aria-label={g.status === 'paused' ? 'Resume goal' : 'Pause goal'}
-              onClick={() =>
-                goalUpdate.mutate({
-                  subchatId,
-                  status: g.status === 'paused' ? 'active' : 'paused'
-                })
-              }
-              className="mt-0.5 shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
+              disabled={goalClear.isPending}
+              aria-label="Clear goal"
+              onClick={() => goalClear.mutate({ subchatId })}
+              className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
             >
-              {g.status === 'paused' ? <Play size={12} /> : <Pause size={12} />}
+              <X size={12} />
             </button>
           </span>
         </Tip>
-      )}
-      <Tip content="Clear this goal — the judge stops evaluating runs against it">
-        <span className="inline-flex">
-          <button
-            disabled={goalClear.isPending}
-            aria-label="Clear goal"
-            onClick={() => goalClear.mutate({ subchatId })}
-            className="mt-0.5 shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
+      </div>
+      {!collapsed && (
+        <div className="min-w-0 px-4 pb-1.5 pl-9">
+          <div
+            className={cn(
+              'text-[11px] selectable break-words',
+              isLong && !expanded && 'line-clamp-2',
+              isLong && expanded && 'max-h-40 overflow-y-auto'
+            )}
           >
-            <X size={12} />
-          </button>
-        </span>
-      </Tip>
+            <span className="font-medium">Goal:</span> {g.objective}
+          </div>
+          <div className="text-[10px] text-muted-foreground selectable">
+            {[
+              g.judgeModelId ? `judge ${g.judgeModelId}` : '',
+              g.pausedReason ? `paused: ${g.pausedReason}` : '',
+              live?.reason
+                ? `last eval: ${live.passed ? 'passed' : 'not yet'} — ${live.reason}`
+                : '',
+              g.status === 'active' && !running ? 'waiting for your next message' : ''
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
+          {isLong && (
+            <Tip content={expanded ? 'Collapse the goal text' : 'Show the full goal text'}>
+              <button
+                onClick={() => setExpanded((v) => !v)}
+                className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                {expanded ? 'Show less' : 'Show more'}
+              </button>
+            </Tip>
+          )}
+        </div>
+      )}
+      {(goalUpdate.error ?? goalClear.error) && (
+        <div className="px-4 pb-1.5 text-xs text-destructive selectable">
+          {(goalUpdate.error ?? goalClear.error)?.message}
+        </div>
+      )}
     </div>
   )
 }
