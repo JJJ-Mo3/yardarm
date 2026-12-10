@@ -213,7 +213,12 @@ No accounts or login — everything runs locally against mastracode's own config
   `data: { type: 'data', data }` with a bare `image` media type — missing the tagged form is
   why the first version never fired. Hosts have no image codec, so resizing is a host→main request
   (`resize-image` / `resizeImageResult`, `src/main/lib/agent/image-resize.ts`, nativeImage);
-  undecodable images are replaced by a text note. Only the outgoing prompt changes.
+  undecodable images are replaced by a text note. Only the outgoing prompt changes. The
+  prompt-level guard only sees the MAIN agent's requests, so a second, network-level guard
+  (`src/main/agent-host/image-fetch-guard.ts`, wrapping `globalThis.fetch` at host load) fixes
+  oversized inline images in every outgoing JSON body — Observational Memory's observer and
+  reflector, the goal judge, subagents, titles — finding images by base64 signature rather than
+  provider field names.
 - Tasks auto-continue (`decideAutoContinue`, `src/shared/auto-continue.ts`) stops at once on a
   round with no tool calls and no task change, tolerates up to three working rounds that leave
   the task list unchanged, and stands down entirely while a goal is active (the judge owns

@@ -39,7 +39,13 @@ import {
   type AuthStorageLike
 } from './auth-token-refresh'
 import { createCompressionProcessor } from './compression-processor'
-import { guardPromptImages, type GuardPromptMessage, type ResizedImage } from './image-guard'
+import { wrapFetchWithImageGuard } from './image-fetch-guard'
+import {
+  guardPromptImages,
+  type GuardPromptMessage,
+  type ImageResizer,
+  type ResizedImage
+} from './image-guard'
 import {
   fallbackLanguageId,
   findExecutable,
@@ -68,6 +74,21 @@ import { shouldAutoApprove } from './task-auto-approve'
 // The SDK drives model requests through globalThis.fetch; disable undici's
 // ~300s idle timeouts so slow local models can't die with "terminated".
 installNoTimeoutFetch()
+
+// Network-level image guard, installed at load time so every model request
+// from this process is covered — including ones the prompt-level guard never
+// sees (Observational Memory's observer/reflector, the goal judge, subagents,
+// title generation). The resizer is wired in once the host has booted; until
+// then requests pass straight through.
+let hostImageResizer: ImageResizer | null = null
+let hostImageReport: ((result: { resized: number; dropped: number }) => void) | null = null
+globalThis.fetch = wrapFetchWithImageGuard(
+  globalThis.fetch,
+  (data, mediaType, maxEdge) =>
+    hostImageResizer ? hostImageResizer(data, mediaType, maxEdge) : Promise.resolve(null),
+  (result) => hostImageReport?.(result),
+  () => hostImageResizer !== null
+)
 
 /**
  * Packaged builds: root of the vendored mastracode runtime
@@ -821,6 +842,15 @@ async function main(): Promise<void> {
   }
   /** Prompts already reported, so a re-sent image is only announced once. */
   const reportedGuardKeys = new Set<string>()
+  hostImageResizer = resizeViaMain
+  hostImageReport = (result) => {
+    // Background model calls (memory observer, judge, …) re-send the same
+    // images on every call: announce each distinct outcome once.
+    const reportKey = `net:${result.resized}:${result.dropped}`
+    if (reportedGuardKeys.has(reportKey)) return
+    reportedGuardKeys.add(reportKey)
+    post({ t: 'image-guard', resized: result.resized, dropped: result.dropped })
+  }
   let lastGuardImageCount = 0
   const imageGuardProcessor = {
     id: 'yardarm-image-guard',
