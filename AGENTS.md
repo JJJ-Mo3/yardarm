@@ -207,8 +207,11 @@ No accounts or login — everything runs locally against mastracode's own config
   goal strip shows `goalDisplayParts` (title + markdown body), never the raw objective.
 - Image guard: every outgoing prompt passes `guardPromptImages`
   (`src/main/agent-host/image-guard.ts`, the first `inputProcessors` entry) so an image over the
-  provider limits (8000 px a side, 2000 px with >20 images, ~5 MB) is downscaled instead of
-  failing the whole request. Hosts have no image codec, so resizing is a host→main request
+  conservative thresholds (4000 px a side, 2000 px with >20 images, ~3 MB — well under provider
+  hard limits) is downscaled instead of failing the whole request. It must handle every prompt
+  part shape: plain `data` (bytes / base64 / data URL) AND the newer tagged
+  `data: { type: 'data', data }` with a bare `image` media type — missing the tagged form is
+  why the first version never fired. Hosts have no image codec, so resizing is a host→main request
   (`resize-image` / `resizeImageResult`, `src/main/lib/agent/image-resize.ts`, nativeImage);
   undecodable images are replaced by a text note. Only the outgoing prompt changes.
 - Tasks auto-continue (`decideAutoContinue`, `src/shared/auto-continue.ts`) stops at once on a

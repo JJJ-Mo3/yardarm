@@ -821,6 +821,7 @@ async function main(): Promise<void> {
   }
   /** Prompts already reported, so a re-sent image is only announced once. */
   const reportedGuardKeys = new Set<string>()
+  let lastGuardImageCount = 0
   const imageGuardProcessor = {
     id: 'yardarm-image-guard',
     processLLMRequest: async ({
@@ -831,6 +832,16 @@ async function main(): Promise<void> {
       if (!Array.isArray(prompt)) return undefined
       try {
         const result = await guardPromptImages(prompt, resizeViaMain)
+        // One line per distinct image count, so a "still failing" report can
+        // be checked against what the guard actually saw.
+        if (result.images > 0 && result.images !== lastGuardImageCount) {
+          lastGuardImageCount = result.images
+          post({
+            t: 'log',
+            level: 'info',
+            msg: `image guard: ${result.images} inline image(s) in prompt, ${result.resized} resized, ${result.dropped} dropped`
+          })
+        }
         if (!result.changed) return undefined
         const reportKey = `${result.resized}:${result.dropped}:${resizeCache.size}`
         if (!reportedGuardKeys.has(reportKey)) {

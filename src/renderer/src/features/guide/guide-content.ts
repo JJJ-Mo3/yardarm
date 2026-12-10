@@ -1146,10 +1146,11 @@ reopen the app — nothing is lost, transcripts live in SQLite.
 
 ### An image was too large for the model
 
-Model providers reject a request when an image is over about 8000 pixels on a side (2000 once
-a conversation holds many images) or roughly 5 MB. Yardarm checks every image before it is
-sent — attachments, files the agent opens, and browser screenshots — and downscales oversized
-ones automatically; a line in the transcript says when it did. If an image can't be decoded
+Model providers reject a request when an image is too large — the hard limits are around
+8000 pixels on a side (2000 once a conversation holds many images) and roughly 5 MB, and vary
+by provider. Yardarm checks every image before it is sent — attachments, files the agent
+opens, and browser screenshots — and downscales anything over 4000 pixels on a side or about
+3 MB to 2000 pixels automatically; a line in the transcript says when it did. If an image can't be decoded
 (some less common formats), it is left out and the agent is told why, so the run continues;
 ask it to make a smaller copy of the file.
 

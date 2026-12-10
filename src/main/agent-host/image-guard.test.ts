@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_IMAGE_BYTES,
+  MAX_IMAGE_EDGE,
   RESIZE_TARGET_EDGE,
   guardPromptImages,
   imageDimensions,
@@ -64,10 +65,10 @@ describe('imageDimensions', () => {
 
 describe('oversizeReason', () => {
   it('flags a side over the limit or too many bytes, and passes the rest', () => {
-    expect(oversizeReason({ width: 8001, height: 10 }, 100, 8000)).toContain('8001×10')
-    expect(oversizeReason({ width: 8000, height: 8000 }, 100, 8000)).toBeNull()
-    expect(oversizeReason({ width: 10, height: 10 }, MAX_IMAGE_BYTES + 1, 8000)).toContain('MB')
-    expect(oversizeReason(null, 100, 8000)).toBeNull()
+    expect(oversizeReason({ width: 4001, height: 10 }, 100, 4000)).toContain('4001×10')
+    expect(oversizeReason({ width: 4000, height: 4000 }, 100, 4000)).toBeNull()
+    expect(oversizeReason({ width: 10, height: 10 }, MAX_IMAGE_BYTES + 1, 4000)).toContain('MB')
+    expect(oversizeReason(null, 100, 4000)).toBeNull()
   })
 })
 
@@ -156,6 +157,7 @@ describe('guardPromptImages', () => {
 
   it('applies the stricter limit once a request carries many images', async () => {
     const medium = b64(png(3000, 2000))
+    expect(MAX_IMAGE_EDGE).toBeGreaterThan(3000)
     const content = Array.from({ length: 21 }, () => ({
       type: 'file',
       mediaType: 'image/png',
@@ -178,5 +180,63 @@ describe('guardPromptImages', () => {
       }
     ]
     expect((await guardPromptImages(prompt, shrink)).changed).toBe(false)
+  })
+
+  it('catches a 6000 px image — well before any provider hard limit', async () => {
+    const prompt: GuardPromptMessage[] = [
+      {
+        role: 'user',
+        content: [{ type: 'file', mediaType: 'image/png', data: b64(png(6000, 4500)) }]
+      }
+    ]
+    expect((await guardPromptImages(prompt, shrink)).resized).toBe(1)
+  })
+
+  it('handles the tagged data form and a bare "image" media type (newer prompt format)', async () => {
+    const prompt: GuardPromptMessage[] = [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'file',
+            mediaType: 'image',
+            data: { type: 'data', data: b64(png(9000, 500)) }
+          },
+          { type: 'file', mediaType: 'image/png', data: { type: 'url', url: 'https://x/y.png' } }
+        ]
+      },
+      {
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            output: {
+              type: 'content',
+              value: [
+                {
+                  type: 'file',
+                  mediaType: 'image/jpeg',
+                  data: { type: 'data', data: jpeg(7000, 7000) }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+    const out = await guardPromptImages(prompt, shrink)
+    expect(out).toMatchObject({ changed: true, resized: 2, dropped: 0 })
+    const userParts = out.prompt[0].content as Array<Record<string, unknown>>
+    const first = userParts[0].data as { type: string; data: unknown }
+    expect(first.type).toBe('data')
+    expect(typeof first.data).toBe('string')
+    expect(userParts[0].mediaType).toBe('image/png')
+    // URL variants are left exactly as they were.
+    expect(userParts[1].data).toEqual({ type: 'url', url: 'https://x/y.png' })
+    const toolPart = (out.prompt[1].content as Array<Record<string, unknown>>)[0]
+    const inner = (toolPart.output as { value: Array<Record<string, unknown>> }).value[0]
+    const innerData = inner.data as { type: string; data: unknown }
+    expect(innerData.type).toBe('data')
+    expect(innerData.data).toBeInstanceOf(Uint8Array)
   })
 })

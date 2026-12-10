@@ -9,7 +9,7 @@
 import { nativeImage } from 'electron'
 
 /** Raw byte budget that keeps the base64-encoded result under ~5 MB. */
-const MAX_OUTPUT_BYTES = 3_500_000
+const MAX_OUTPUT_BYTES = 3_000_000
 
 export function resizeImageForModel(
   data: Buffer,
