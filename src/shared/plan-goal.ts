@@ -153,3 +153,41 @@ export function suggestPlanGoalTurns(estimate: number | null, defaultTurns: numb
   const withHeadroom = Math.ceil(estimate * 1.5) + 2
   return clampPlanGoalTurns(Math.max(base, withHeadroom))
 }
+
+// ---- Display ----------------------------------------------------------------
+
+export interface GoalDisplay {
+  /** One clean line naming the goal (markdown markers removed). */
+  title: string
+  /** The rest of the objective as markdown; empty for one-line goals. */
+  body: string
+}
+
+/**
+ * Split a goal objective for display. A plan-as-goal objective is a whole
+ * markdown document ("# Title" + the plan, with the agent's marker lines), so
+ * showing it as one run of plain text reads as noise: the UI shows the title
+ * on its own line and renders the body as markdown on demand.
+ */
+export function goalDisplayParts(objective: string): GoalDisplay {
+  const cleaned = stripPlanEstimateLine(objective)
+    .split('\n')
+    .filter((line) => !/^[>\s*-]*(?:\*\*)?confidence(?:\*\*)?\s*[:=\-–—]/i.test(line))
+    .join('\n')
+    .trim()
+  const lines = cleaned.split('\n')
+  const first = lines.findIndex((line) => line.trim().length > 0)
+  if (first < 0) return { title: objective.trim(), body: '' }
+  const title = lines[first]
+    .trim()
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^[-*+]\s+/, '')
+    .replace(/^\d+[.)]\s+/, '')
+    .replace(/[*_`]/g, '')
+    .trim()
+  const body = lines
+    .slice(first + 1)
+    .join('\n')
+    .trim()
+  return { title: title || cleaned, body }
+}

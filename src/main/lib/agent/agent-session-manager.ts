@@ -223,6 +223,19 @@ export class AgentSessionManager {
    * auto-continue stands down instead of sending competing prompts.
    */
   private activeGoals = new Set<string>()
+  /**
+   * Subchats whose goal the judge has marked done. A finished goal is cleared
+   * when the user sends their next prompt, so the chat visibly returns to
+   * ordinary single prompts instead of looking like it is still in goal mode.
+   */
+  private doneGoals = new Set<string>()
+  /** Record a goal status seen from the host (event, query, or mutation result). */
+  private noteGoalStatus(subchatId: string, status: string | null | undefined): void {
+    if (status === 'active') this.activeGoals.add(subchatId)
+    else this.activeGoals.delete(subchatId)
+    if (status === 'done') this.doneGoals.add(subchatId)
+    else this.doneGoals.delete(subchatId)
+  }
   /** Pending per-subchat debounce timers for mid-run IDE-note delivery. */
   private ideNoteTimers = new Map<string, NodeJS.Timeout>()
   /**
@@ -780,8 +793,7 @@ export class AgentSessionManager {
             }
           }
         } else if (ev.type === 'goal-update') {
-          if (ev.goal.status === 'active') this.activeGoals.add(subchatId)
-          else this.activeGoals.delete(subchatId)
+          this.noteGoalStatus(subchatId, ev.goal.status)
         }
         // A resolved approval/suspension unblocks held IDE-edit notes — the
         // host declined to signal past that gate, so retry now.
@@ -1393,6 +1405,7 @@ export class AgentSessionManager {
     displayKind?: 'marker'
   ): Promise<void> {
     const handle = await this.ensureHost(subchatId)
+    await this.clearFinishedGoal(subchatId, handle)
     const attachmentNote = files?.length
       ? `\n\n[${files.length} file${files.length === 1 ? '' : 's'} attached]`
       : ''
@@ -1852,7 +1865,7 @@ export class AgentSessionManager {
         judgeModelId,
         maxRuns: goal.maxRuns
       })
-      this.activeGoals.add(subchatId)
+      this.noteGoalStatus(subchatId, 'active')
       this.insertMarker(
         subchatId,
         `The approved plan is now the goal — the agent keeps working until it is done, up to ${goal.maxRuns} turns.`
@@ -2430,9 +2443,9 @@ export class AgentSessionManager {
   async goalGet(subchatId: string): Promise<GoalInfo | null> {
     const handle = await this.ensureHost(subchatId)
     const goal = await this.request<GoalInfo | null>(handle, { t: 'goalGet', reqId: randomUUID() })
-    // Keeps the auto-continue stand-down in sync after a host restart.
-    if (goal?.status === 'active') this.activeGoals.add(subchatId)
-    else this.activeGoals.delete(subchatId)
+    // Keeps the auto-continue stand-down and done-goal cleanup in sync after
+    // a host restart.
+    this.noteGoalStatus(subchatId, goal?.status)
     return goal
   }
 
@@ -2450,15 +2463,28 @@ export class AgentSessionManager {
       judgeModelId,
       maxRuns
     })
-    this.activeGoals.add(subchatId)
+    this.noteGoalStatus(subchatId, 'active')
     this.insertMarker(subchatId, `Goal set: ${objective}`)
     return goal
+  }
+
+  /**
+   * Clear a goal the judge already marked done, before a new user prompt is
+   * sent. Best-effort: a failure only leaves the finished goal on screen.
+   */
+  private async clearFinishedGoal(subchatId: string, handle: HostHandle): Promise<void> {
+    if (!this.doneGoals.has(subchatId)) return
+    this.noteGoalStatus(subchatId, null)
+    try {
+      await this.request<null>(handle, { t: 'goalClear', reqId: randomUUID() })
+      this.insertMarker(subchatId, 'The finished goal was cleared — this prompt runs on its own.')
+    } catch {}
   }
 
   async goalClear(subchatId: string): Promise<void> {
     const handle = await this.ensureHost(subchatId)
     await this.request<null>(handle, { t: 'goalClear', reqId: randomUUID() })
-    this.activeGoals.delete(subchatId)
+    this.noteGoalStatus(subchatId, null)
     this.insertMarker(subchatId, 'Goal cleared')
   }
 
@@ -2473,8 +2499,7 @@ export class AgentSessionManager {
       reqId: randomUUID(),
       ...patch
     })
-    if (goal?.status === 'active') this.activeGoals.add(subchatId)
-    else this.activeGoals.delete(subchatId)
+    this.noteGoalStatus(subchatId, goal?.status)
     // Markers only for status changes; config tweaks stay silent (omSet precedent).
     if (patch.status && goal) {
       this.insertMarker(subchatId, patch.status === 'paused' ? 'Goal paused' : 'Goal resumed')

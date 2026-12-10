@@ -9,7 +9,9 @@ import { ChevronDown, ChevronRight, Pause, Play, Target, X } from 'lucide-react'
 import { trpc } from '../../lib/trpc'
 import { cn } from '../../lib/utils'
 import { Tip } from '../../components/ui/tooltip'
+import { goalDisplayParts } from '../../../../shared/plan-goal'
 import type { GoalEvaluationInfo } from '../../../../shared/ui-message'
+import { Markdown } from './Markdown'
 
 const STATUS_STYLES: Record<string, string> = {
   active: 'text-blue-600 dark:text-blue-400',
@@ -42,7 +44,8 @@ export function GoalBanner({
     if (live) void utils.agent.goalGet.invalidate({ subchatId })
   }, [live, subchatId, utils])
 
-  // Long objectives are clamped so the banner never crowds the transcript.
+  // The full goal text (often a whole plan) stays behind a toggle so the strip
+  // never crowds the transcript.
   const [expanded, setExpanded] = useState(false)
   // Whole strip collapsed to its header row (same control as the task checklist).
   const [collapsed, setCollapsed] = useState(false)
@@ -53,7 +56,17 @@ export function GoalBanner({
   const g = goal.data
   if (!g) return null
 
-  const isLong = g.objective.length > 240
+  // A plan-as-goal objective is a whole markdown document: show its title on
+  // one line and render the rest as markdown on demand, never as raw text.
+  const { title, body } = goalDisplayParts(g.objective)
+  const details = [
+    g.judgeModelId ? `judge ${g.judgeModelId}` : '',
+    g.pausedReason ? `paused: ${g.pausedReason}` : '',
+    live?.reason ? `last eval: ${live.passed ? 'passed' : 'not yet'} — ${live.reason}` : '',
+    g.status === 'active' && !running ? 'waiting for your next message' : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="border-b border-border bg-accent/30">
@@ -76,7 +89,7 @@ export function GoalBanner({
               run {g.runsUsed}
               {g.maxRuns ? `/${g.maxRuns}` : ''}
             </span>
-            {collapsed && <span className="truncate">· {g.objective}</span>}
+            {collapsed && <span className="truncate">· {title}</span>}
           </button>
         </Tip>
         {g.status !== 'done' && (
@@ -118,35 +131,39 @@ export function GoalBanner({
         </Tip>
       </div>
       {!collapsed && (
-        <div className="min-w-0 px-4 pb-1.5 pl-9">
-          <div
-            className={cn(
-              'text-[11px] selectable break-words',
-              isLong && !expanded && 'line-clamp-2',
-              isLong && expanded && 'max-h-40 overflow-y-auto'
-            )}
-          >
-            <span className="font-medium">Goal:</span> {g.objective}
-          </div>
-          <div className="text-[10px] text-muted-foreground selectable">
-            {[
-              g.judgeModelId ? `judge ${g.judgeModelId}` : '',
-              g.pausedReason ? `paused: ${g.pausedReason}` : '',
-              live?.reason
-                ? `last eval: ${live.passed ? 'passed' : 'not yet'} — ${live.reason}`
-                : '',
-              g.status === 'active' && !running ? 'waiting for your next message' : ''
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </div>
-          {isLong && (
-            <Tip content={expanded ? 'Collapse the goal text' : 'Show the full goal text'}>
+        <div className="min-w-0 space-y-0.5 px-4 pb-1.5 pl-9">
+          <div className="text-[11px] font-medium selectable break-words">{title}</div>
+          {details && (
+            <div
+              className={cn(
+                'text-[10px] text-muted-foreground selectable break-words',
+                !expanded && 'line-clamp-2'
+              )}
+            >
+              {details}
+            </div>
+          )}
+          {expanded && body && (
+            <div className="max-h-48 overflow-y-auto rounded border border-border bg-background/60 px-2 py-1 selectable">
+              <Markdown text={body} />
+            </div>
+          )}
+          {(body || details.length > 160) && (
+            <Tip
+              content={
+                expanded
+                  ? 'Hide the full goal text'
+                  : body
+                    ? 'Show the full goal — the approved plan the agent is working toward'
+                    : 'Show the full details'
+              }
+            >
               <button
                 onClick={() => setExpanded((v) => !v)}
+                aria-expanded={expanded}
                 className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                {expanded ? 'Show less' : 'Show more'}
+                {expanded ? 'Show less' : body ? 'Show full goal' : 'Show more'}
               </button>
             </Tip>
           )}

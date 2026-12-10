@@ -309,6 +309,14 @@ export function ChatView({
   // Ungated: drives the composer's Goal button chip (shares the cache key
   // with GoalBanner and the inline GoalPanel).
   const goalQuery = trpc.agent.goalGet.useQuery({ subchatId })
+  // A run starting or ending can change the goal out from under the cached
+  // query: the judge marks it done, and the next prompt clears a finished
+  // goal. Refetch so the goal strip and the composer chip follow.
+  const goalRefetch = goalQuery.refetch
+  const runActive = state.running
+  useEffect(() => {
+    void goalRefetch()
+  }, [runActive, goalRefetch])
   const goalSet = trpc.agent.goalSet.useMutation({ onSuccess: invalidateGoal })
   const goalClear = trpc.agent.goalClear.useMutation({ onSuccess: invalidateGoal })
   const goalUpdate = trpc.agent.goalUpdate.useMutation({ onSuccess: invalidateGoal })

@@ -202,7 +202,9 @@ No accounts or login — everything runs locally against mastracode's own config
   SDK must never see that field. `planApprovalStartsGoal` stays at the SDK default (true) so the
   plan-mode prompt asks for goal-ready plans. The same module holds the `ESTIMATED TURNS:`
   guidance (always injected, prefix-reconciled like the confidence guidance) and its parser;
-  the estimate only ever raises the prefilled limit, never lowers it.
+  the estimate only ever raises the prefilled limit, never lowers it. A goal the judge marked
+  done is cleared by the next user send (`clearFinishedGoal` in the session manager), and the
+  goal strip shows `goalDisplayParts` (title + markdown body), never the raw objective.
 - Image guard: every outgoing prompt passes `guardPromptImages`
   (`src/main/agent-host/image-guard.ts`, the first `inputProcessors` entry) so an image over the
   provider limits (8000 px a side, 2000 px with >20 images, ~5 MB) is downscaled instead of

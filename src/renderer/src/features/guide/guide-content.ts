@@ -341,6 +341,11 @@ so you can see how a goal converged.
 **Plans are goals.** Approving a plan in Plan mode sets that plan as the goal automatically
 (with the turn limit you chose on the plan card), replacing any earlier goal on the chat. You
 can pause, adjust, or clear it from the goal panel like any other goal.
+
+**When a goal finishes.** Once the judge marks a goal done, the strip shows **done** until
+your next prompt; sending it clears the finished goal, so that prompt runs on its own as an
+ordinary single prompt. The goal strip above the transcript collapses with its chevron, and
+**Show full goal** reveals the whole objective (for a plan, the plan itself).
 `
   },
   {

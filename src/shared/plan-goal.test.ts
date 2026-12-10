@@ -6,6 +6,7 @@ import {
   PLAN_ESTIMATE_GUIDANCE_PREFIX,
   clampPlanGoalTurns,
   formatPlanGoalObjective,
+  goalDisplayParts,
   parsePlanTurnEstimate,
   splitPlanGoal,
   stripPlanEstimateLine,
@@ -126,5 +127,33 @@ describe('turn estimate', () => {
     expect(suggestPlanGoalTurns(10, 10)).toBe(17)
     expect(suggestPlanGoalTurns(5000, 50)).toBe(MAX_PLAN_GOAL_TURNS)
     expect(suggestPlanGoalTurns(Number.NaN, 30)).toBe(30)
+  })
+})
+
+describe('goalDisplayParts', () => {
+  it('splits a plan objective into a clean title and a markdown body without markers', () => {
+    const objective = [
+      '# Add dark mode',
+      '',
+      'CONFIDENCE: green — well understood',
+      'ESTIMATED TURNS: 6 — small',
+      '',
+      '## Steps',
+      '1. Add the toggle'
+    ].join('\n')
+    expect(goalDisplayParts(objective)).toEqual({
+      title: 'Add dark mode',
+      body: '## Steps\n1. Add the toggle'
+    })
+  })
+
+  it('keeps a one-line goal as the title with no body', () => {
+    expect(goalDisplayParts('all tests pass')).toEqual({ title: 'all tests pass', body: '' })
+    expect(goalDisplayParts('  **Ship** `v2`  ')).toEqual({ title: 'Ship v2', body: '' })
+  })
+
+  it('never returns an empty title', () => {
+    expect(goalDisplayParts('').title).toBe('')
+    expect(goalDisplayParts('#\n\nbody text').title.length).toBeGreaterThan(0)
   })
 })
