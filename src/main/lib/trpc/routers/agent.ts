@@ -13,6 +13,7 @@ import { captureCheckpoint } from '../../git/ops'
 import { readSettings } from '../../mastra-config/settings-json'
 import { MODES, type AgentUIEvent, type SubchatStatusInfo } from '../../../../shared/ui-message'
 import { publicProcedure, router } from '../trpc'
+import type { FileAttachment } from '../../../../shared/ipc-types'
 
 function subchatCwd(subchatId: string): string | null {
   const db = getDb()
@@ -27,6 +28,36 @@ function subchatCwd(subchatId: string): string | null {
     .where(eq(schema.projects.id, chat.projectId))
     .get()
   return project?.path ?? null
+}
+
+const attachmentList = z.array(
+  z.object({
+    data: z.string().min(1),
+    mediaType: z.string().min(1),
+    filename: z.string().optional()
+  })
+)
+
+/**
+ * Save a message's attachments into the chat's working directory and append
+ * the note naming their paths (see attachment-store.ts). The transcript keeps
+ * showing the original text: displayText is pinned to it when a note is added.
+ */
+async function withSavedAttachments(input: {
+  subchatId: string
+  content: string
+  displayText?: string
+  files?: FileAttachment[]
+  textFiles?: FileAttachment[]
+}): Promise<{ content: string; displayText?: string }> {
+  const all = [...(input.textFiles ?? []), ...(input.files ?? [])]
+  if (all.length === 0) return { content: input.content, displayText: input.displayText }
+  const note = await agentSessionManager.saveAttachments(input.subchatId, all)
+  if (!note) return { content: input.content, displayText: input.displayText }
+  return {
+    content: `${input.content}\n\n${note}`,
+    displayText: input.displayText ?? input.content
+  }
 }
 
 export const agentRouter = router({
@@ -92,26 +123,24 @@ export const agentRouter = router({
         displayText: z.string().optional(),
         /** Render the transcript entry as a muted marker line instead of a user bubble. */
         displayKind: z.literal('marker').optional(),
-        files: z
-          .array(
-            z.object({
-              data: z.string().min(1),
-              mediaType: z.string().min(1),
-              filename: z.string().optional()
-            })
-          )
-          .optional()
+        files: attachmentList.optional(),
+        /**
+         * Text attachments the renderer already inlined into `content`; sent
+         * again only so they can be saved beside the native files.
+         */
+        textFiles: attachmentList.optional()
       })
     )
     .mutation(async ({ input }) => {
+      const withNote = await withSavedAttachments(input)
       // Queues behind an active run (dismissable, flushed FIFO on run end);
       // sends immediately when idle. Checkpoint capture happens at send time
       // inside the manager.
       await agentSessionManager.sendOrQueue(
         input.subchatId,
-        input.content,
+        withNote.content,
         input.files,
-        input.displayText,
+        withNote.displayText,
         input.displayKind
       )
       return { ok: true }
@@ -132,15 +161,8 @@ export const agentRouter = router({
           queuedId: z.string().optional(),
           content: z.string().min(1).optional(),
           displayText: z.string().optional(),
-          files: z
-            .array(
-              z.object({
-                data: z.string().min(1),
-                mediaType: z.string().min(1),
-                filename: z.string().optional()
-              })
-            )
-            .optional()
+          files: attachmentList.optional(),
+          textFiles: attachmentList.optional()
         })
         .refine((v) => (v.queuedId === undefined) !== (v.content === undefined), {
           message: 'Provide exactly one of queuedId or content'
@@ -150,10 +172,17 @@ export const agentRouter = router({
       if (input.queuedId !== undefined) {
         return agentSessionManager.sendNow(input.subchatId, { queuedId: input.queuedId })
       }
-      return agentSessionManager.sendNow(input.subchatId, {
+      const withNote = await withSavedAttachments({
+        subchatId: input.subchatId,
         content: input.content ?? '',
+        displayText: input.displayText,
         files: input.files,
-        displayText: input.displayText
+        textFiles: input.textFiles
+      })
+      return agentSessionManager.sendNow(input.subchatId, {
+        content: withNote.content,
+        files: input.files,
+        displayText: withNote.displayText
       })
     }),
 

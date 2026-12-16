@@ -126,7 +126,9 @@ its reasoning, tool calls, and file edits into the transcript.
   PDFs go to the model directly, and any text-like file (markdown, logs, CSV, source files,
   config files, … — detected by content, not just extension) is inlined into the prompt so
   any model can read it. Pasting a long block of text turns it into an attachment chip
-  instead of flooding the composer.
+  instead of flooding the composer. Every attachment is also saved in the chat's working
+  folder (\`.yardarm/attachments/\`, kept out of git) and the agent is told where, so it can
+  reopen the file later in a long run instead of asking you to paste it again.
 - **Voice** — the microphone button dictates your prompt (needs a speech-to-text-capable API
   key, configured in Settings → Voice; Mistral Voxtral is among the supported models).
 - **Queueing** — you can keep typing while the agent runs; queued prompts are sent in order

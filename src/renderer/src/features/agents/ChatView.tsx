@@ -446,7 +446,13 @@ export function ChatView({
   const buildSendPayload = (
     content: string,
     files?: ComposerAttachment[]
-  ): { content: string; displayText?: string; files?: ComposerAttachment[] } => {
+  ): {
+    content: string
+    displayText?: string
+    files?: ComposerAttachment[]
+    /** Inlined text attachments, passed along so main can also save them to disk. */
+    textFiles?: ComposerAttachment[]
+  } => {
     const texts = files?.filter((f) => classifyAttachment(f.mediaType, f.filename) === 'text') ?? []
     if (texts.length === 0) return { content, files }
     const native = files?.filter((f) => classifyAttachment(f.mediaType, f.filename) !== 'text')
@@ -454,7 +460,8 @@ export function ChatView({
     return {
       content: built.content,
       displayText: built.displayText,
-      files: native?.length ? native : undefined
+      files: native?.length ? native : undefined,
+      textFiles: texts
     }
   }
 

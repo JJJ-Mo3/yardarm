@@ -30,6 +30,7 @@ import { isStallError } from '../../../shared/stall-error'
 import { withChatPortEnv } from '../../../shared/chat-port'
 import { isSamePlanFile, splitPlanGoal } from '../../../shared/plan-goal'
 import { splitPlanRejectionFeedback } from './plan-rejection'
+import { attachmentNote, saveAttachments } from './attachment-store'
 import { resizeImageForModel } from './image-resize'
 import { resolveVerifyWork } from '../../../shared/verification'
 import {
@@ -1513,6 +1514,20 @@ export class AgentSessionManager {
       if (parent?.worktreePath && existsSync(parent.worktreePath)) return parent.worktreePath
     }
     return projectPath
+  }
+
+  /**
+   * Save attachments into the subchat's working directory and return the note
+   * that tells the agent where they are (null when nothing could be saved).
+   */
+  async saveAttachments(subchatId: string, files: FileAttachment[]): Promise<string | null> {
+    try {
+      const dirs = this.subchatDirs(subchatId)
+      if (!dirs || !existsSync(dirs.cwd)) return null
+      return attachmentNote(await saveAttachments(dirs.cwd, files))
+    } catch {
+      return null
+    }
   }
 
   /** Working directory for a subchat and whether it is a side-question helper. */

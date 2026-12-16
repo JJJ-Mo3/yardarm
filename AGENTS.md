@@ -225,6 +225,12 @@ No accounts or login — everything runs locally against mastracode's own config
   oversized inline images in every outgoing JSON body — Observational Memory's observer and
   reflector, the goal judge, subagents, titles — finding images by base64 signature rather than
   provider field names.
+- Attachments are also saved to disk: `agent.send` / `agent.sendNow` write every attachment
+  (native files plus the text files the renderer inlined, passed as `textFiles`) to
+  `<chat cwd>/.yardarm/attachments/<hash>-<name>` (`src/main/lib/agent/attachment-store.ts`,
+  excluded via `.git/info/exclude`) and append a note naming the paths to the prompt, while
+  pinning `displayText` so the transcript is unchanged. An attachment otherwise lives only in its
+  message and is lost to the agent once memory compacts it or work moves to a subagent.
 - Tasks auto-continue (`decideAutoContinue`, `src/shared/auto-continue.ts`) stops at once on a
   round with no tool calls and no task change, tolerates up to three working rounds that leave
   the task list unchanged, and stands down entirely while a goal is active (the judge owns

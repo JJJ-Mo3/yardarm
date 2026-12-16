@@ -257,7 +257,9 @@
             text-like file (markdown, logs, CSV, source files, config files, … — detected by
             content, not just extension) is inlined into the prompt so any model can read it.
             Pasting a long block of text turns it into an attachment chip instead of flooding the
-            composer.
+            composer. Every attachment is also saved in the chat's working folder
+            (<code>.yardarm/attachments/</code>, kept out of git) and the agent is told where, so it
+            can reopen the file later in a long run instead of asking you to paste it again.
           </li>
           <li>
             <strong>Mic button</strong> — voice dictation, if enabled. See
