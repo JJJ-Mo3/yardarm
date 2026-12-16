@@ -205,6 +205,12 @@ No accounts or login — everything runs locally against mastracode's own config
   the estimate only ever raises the prefilled limit, never lowers it. A goal the judge marked
   done is cleared by the next user send (`clearFinishedGoal` in the session manager), and the
   goal strip shows `goalDisplayParts` (title + markdown body), never the raw objective.
+  `submit_plan` stays available in build mode, so the agent can re-submit the plan it is
+  carrying out; three things prevent that from re-prompting every turn and restarting the goal:
+  the host records the approved plan as `session.state.activePlan` (CLI parity — the build
+  prompt then says "Approved Plan … implement it"), `PLAN_APPROVED_GUIDANCE` tells the agent not
+  to, and the session manager auto-approves a re-submission of the same plan file while its
+  goal is active (`maybeAutoApproveResubmittedPlan`) without touching the goal.
 - Image guard: every outgoing prompt passes `guardPromptImages`
   (`src/main/agent-host/image-guard.ts`, the first `inputProcessors` entry) so an image over the
   conservative thresholds (4000 px a side, 2000 px with >20 images, ~3 MB — well under provider

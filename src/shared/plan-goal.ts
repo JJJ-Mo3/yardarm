@@ -191,3 +191,36 @@ export function goalDisplayParts(objective: string): GoalDisplay {
     .trim()
   return { title: title || cleaned, body }
 }
+
+// ---- After approval ---------------------------------------------------------
+
+/** Stable prefix of the guidance below (prefix-reconciled like the others). */
+export const PLAN_APPROVED_GUIDANCE_PREFIX = 'After a plan has been approved, implement it.'
+
+/**
+ * Injected into the SDK's pluginInstructions state at host boot. submit_plan
+ * stays available outside plan mode, and a careful model will re-submit the
+ * plan it is already carrying out (to report progress, or after judge
+ * feedback) — which re-prompts the user every turn and restarts the goal.
+ */
+export const PLAN_APPROVED_GUIDANCE =
+  PLAN_APPROVED_GUIDANCE_PREFIX +
+  ' Do not call submit_plan again for a plan that was already approved — not to report ' +
+  'progress, not to tick off steps, and not in response to goal or judge feedback; just keep ' +
+  'working through it. Call submit_plan again only when the user asks for a new or revised ' +
+  'plan, or when you must materially change the approved approach.'
+
+/** Same plan file? Compares full paths, falling back to the file name. */
+export function isSamePlanFile(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false
+  const norm = (p: string): string => p.trim().replace(/\\/g, '/').replace(/\/+$/, '')
+  const x = norm(a)
+  const y = norm(b)
+  if (x === y) return true
+  const base = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
+  return (
+    base(x).length > 0 &&
+    base(x) === base(y) &&
+    (x.endsWith(`/${y}`) || y.endsWith(`/${x}`) || !x.includes('/') || !y.includes('/'))
+  )
+}

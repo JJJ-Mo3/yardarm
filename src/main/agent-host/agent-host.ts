@@ -23,7 +23,12 @@ import type {
 import { z } from 'zod'
 import { patchApprovalRunBudget } from './approval-run-budget'
 import { CONFIDENCE_GUIDANCE, CONFIDENCE_GUIDANCE_PREFIX } from '../../shared/confidence'
-import { PLAN_ESTIMATE_GUIDANCE, PLAN_ESTIMATE_GUIDANCE_PREFIX } from '../../shared/plan-goal'
+import {
+  PLAN_APPROVED_GUIDANCE,
+  PLAN_APPROVED_GUIDANCE_PREFIX,
+  PLAN_ESTIMATE_GUIDANCE,
+  PLAN_ESTIMATE_GUIDANCE_PREFIX
+} from '../../shared/plan-goal'
 import { FOLLOW_UP_GUIDANCE } from '../../shared/follow-ups'
 import {
   buildKnowledgeBlock,
@@ -1521,6 +1526,7 @@ async function main(): Promise<void> {
         // persisted by previous app versions.
         !entry.startsWith(CONFIDENCE_GUIDANCE_PREFIX) &&
         !entry.startsWith(PLAN_ESTIMATE_GUIDANCE_PREFIX) &&
+        !entry.startsWith(PLAN_APPROVED_GUIDANCE_PREFIX) &&
         entry !== SUGGEST_KNOWLEDGE_GUIDANCE &&
         entry !== FOLLOW_UP_GUIDANCE &&
         !entry.startsWith(KNOWLEDGE_BLOCK_PREFIX)
@@ -1537,6 +1543,7 @@ async function main(): Promise<void> {
     // friendly): the plan card shows the estimate and sizes the goal's turn
     // limit from it.
     next.push(PLAN_ESTIMATE_GUIDANCE)
+    next.push(PLAN_APPROVED_GUIDANCE)
     if (next.length !== prev.length || next.some((entry, i) => entry !== prev[i])) {
       await session.state.set({ pluginInstructions: next } as never)
     }
@@ -1678,6 +1685,31 @@ async function main(): Promise<void> {
               !('approved' in resumeData)
             ) {
               resumeData = { ...(resumeData as Record<string, unknown>), approved: true }
+            }
+            // CLI parity: record the approved plan in session state so the
+            // build-mode prompt carries it as "# Approved Plan — implement the
+            // approved plan above". Without it nothing in later turns says the
+            // plan is approved, and a careful model re-submits it.
+            if (
+              pending?.toolName === 'submit_plan' &&
+              resumeData !== null &&
+              typeof resumeData === 'object' &&
+              (resumeData as Record<string, unknown>).action === 'approved'
+            ) {
+              const approved = resumeData as Record<string, unknown>
+              if (typeof approved.plan === 'string' && approved.plan.trim()) {
+                try {
+                  await session.state.set({
+                    activePlan: {
+                      title: typeof approved.title === 'string' ? approved.title : '',
+                      plan: approved.plan,
+                      approvedAt: new Date().toISOString()
+                    }
+                  } as never)
+                } catch (err) {
+                  post({ t: 'log', level: 'error', msg: `activePlan set failed: ${String(err)}` })
+                }
+              }
             }
             // Same as approvals: once answered, silence is a stall again.
             stallTracker.noteGateResponse(cmd.toolCallId)
@@ -2058,6 +2090,11 @@ async function main(): Promise<void> {
               if (!threadId) return null
               const agent = controller.getCurrentAgent(session as never)
               await agent.clearObjective({ threadId })
+              // The approved plan stops being the standing instruction with
+              // its goal; later prompts must not inherit it.
+              try {
+                await session.state.set({ activePlan: null } as never)
+              } catch {}
               return null
             })
             break

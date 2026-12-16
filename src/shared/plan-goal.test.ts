@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PLAN_GOAL_TURNS,
   MAX_PLAN_GOAL_TURNS,
+  PLAN_APPROVED_GUIDANCE,
+  PLAN_APPROVED_GUIDANCE_PREFIX,
   PLAN_ESTIMATE_GUIDANCE,
   PLAN_ESTIMATE_GUIDANCE_PREFIX,
   clampPlanGoalTurns,
   formatPlanGoalObjective,
   goalDisplayParts,
+  isSamePlanFile,
   parsePlanTurnEstimate,
   splitPlanGoal,
   stripPlanEstimateLine,
@@ -155,5 +158,21 @@ describe('goalDisplayParts', () => {
   it('never returns an empty title', () => {
     expect(goalDisplayParts('').title).toBe('')
     expect(goalDisplayParts('#\n\nbody text').title.length).toBeGreaterThan(0)
+  })
+})
+
+describe('after approval', () => {
+  it('keeps the guidance prefix stable', () => {
+    expect(PLAN_APPROVED_GUIDANCE.startsWith(PLAN_APPROVED_GUIDANCE_PREFIX)).toBe(true)
+  })
+
+  it('recognizes the same plan file across path forms', () => {
+    expect(isSamePlanFile('.mastracode/plans/a.md', '.mastracode/plans/a.md')).toBe(true)
+    expect(isSamePlanFile('/repo/.mastracode/plans/a.md', '.mastracode/plans/a.md')).toBe(true)
+    expect(isSamePlanFile('a.md', '/repo/.mastracode/plans/a.md')).toBe(true)
+    expect(isSamePlanFile('.mastracode/plans/a.md', '.mastracode/plans/b.md')).toBe(false)
+    expect(isSamePlanFile('/x/plans/a.md', '/y/other/a.md')).toBe(false)
+    expect(isSamePlanFile(undefined, 'a.md')).toBe(false)
+    expect(isSamePlanFile('', '')).toBe(false)
   })
 })

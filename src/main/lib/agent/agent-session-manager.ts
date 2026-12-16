@@ -28,7 +28,7 @@ import { clampMessageForStorage } from './message-clamp'
 import { isPrefillError } from './prefill-error'
 import { isStallError } from '../../../shared/stall-error'
 import { withChatPortEnv } from '../../../shared/chat-port'
-import { splitPlanGoal } from '../../../shared/plan-goal'
+import { isSamePlanFile, splitPlanGoal } from '../../../shared/plan-goal'
 import { splitPlanRejectionFeedback } from './plan-rejection'
 import { resizeImageForModel } from './image-resize'
 import { resolveVerifyWork } from '../../../shared/verification'
@@ -229,12 +229,51 @@ export class AgentSessionManager {
    * ordinary single prompts instead of looking like it is still in goal mode.
    */
   private doneGoals = new Set<string>()
+  /**
+   * Plan file each subchat's active goal was started from. If the agent
+   * re-submits that same plan while the goal is still active, it is approved
+   * automatically: prompting again would stall the goal on every turn, and
+   * approving it by hand restarts the goal from zero.
+   */
+  private goalPlanPaths = new Map<string, string>()
   /** Record a goal status seen from the host (event, query, or mutation result). */
   private noteGoalStatus(subchatId: string, status: string | null | undefined): void {
     if (status === 'active') this.activeGoals.add(subchatId)
     else this.activeGoals.delete(subchatId)
     if (status === 'done') this.doneGoals.add(subchatId)
     else this.doneGoals.delete(subchatId)
+    if (status !== 'active') this.goalPlanPaths.delete(subchatId)
+  }
+
+  /**
+   * A submit_plan suspension for the plan the active goal is already carrying
+   * out: approve it without prompting and without touching the goal.
+   */
+  private maybeAutoApproveResubmittedPlan(
+    subchatId: string,
+    suspension: { toolCallId: string; toolName: string; suspendPayload?: unknown }
+  ): void {
+    if (suspension.toolName !== 'submit_plan' || !this.activeGoals.has(subchatId)) return
+    const payload =
+      suspension.suspendPayload && typeof suspension.suspendPayload === 'object'
+        ? (suspension.suspendPayload as Record<string, unknown>)
+        : {}
+    const path = typeof payload.path === 'string' ? payload.path : undefined
+    if (!isSamePlanFile(path, this.goalPlanPaths.get(subchatId))) return
+    // Deferred so we never send from inside translator.handle.
+    queueMicrotask(() => {
+      const resume: Record<string, unknown> = { action: 'approved', path }
+      if (typeof payload.title === 'string') resume.title = payload.title
+      if (typeof payload.plan === 'string') resume.plan = payload.plan
+      this.respondSuspension(subchatId, suspension.toolCallId, resume, 'submit_plan')
+        .then(() =>
+          this.insertMarker(
+            subchatId,
+            'The agent re-submitted the plan it is already carrying out — approved automatically so the goal keeps running. Pause the goal if you want to review it.'
+          )
+        )
+        .catch(() => {})
+    })
   }
   /** Pending per-subchat debounce timers for mid-run IDE-note delivery. */
   private ideNoteTimers = new Map<string, NodeJS.Timeout>()
@@ -794,6 +833,8 @@ export class AgentSessionManager {
           }
         } else if (ev.type === 'goal-update') {
           this.noteGoalStatus(subchatId, ev.goal.status)
+        } else if (ev.type === 'suspension-request') {
+          this.maybeAutoApproveResubmittedPlan(subchatId, ev.suspension)
         }
         // A resolved approval/suspension unblocks held IDE-edit notes — the
         // host declined to signal past that gate, so retry now.
@@ -1835,7 +1876,13 @@ export class AgentSessionManager {
     // resume so the run that implements the plan is judged against it and
     // keeps going past a single turn. Never blocks the approval itself.
     const planGoal = splitPlanGoal(toolName, resumeData)
-    if (planGoal.goal) await this.setPlanGoal(subchatId, handle, planGoal.goal)
+    if (planGoal.goal) {
+      await this.setPlanGoal(subchatId, handle, planGoal.goal)
+      const planPath = (planGoal.resumeData as Record<string, unknown> | null)?.path
+      if (typeof planPath === 'string' && this.activeGoals.has(subchatId)) {
+        this.goalPlanPaths.set(subchatId, planPath)
+      }
+    }
     const split = splitPlanRejectionFeedback(toolName, planGoal.resumeData)
     if (split.feedback) {
       this.promptQueue.enqueue(subchatId, split.feedback)

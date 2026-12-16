@@ -342,6 +342,10 @@ so you can see how a goal converged.
 (with the turn limit you chose on the plan card), replacing any earlier goal on the chat. You
 can pause, adjust, or clear it from the goal panel like any other goal.
 
+**If the agent re-submits the plan.** While a plan's goal is running, a re-submission of that
+same plan is approved automatically — you are not asked again and the goal keeps its turn
+count; a line in the transcript notes it. A different plan still asks for your approval.
+
 **When a goal finishes.** Once the judge marks a goal done, the strip shows **done** until
 your next prompt; sending it clears the finished goal, so that prompt runs on its own as an
 ordinary single prompt. The goal strip above the transcript collapses with its chevron, and
