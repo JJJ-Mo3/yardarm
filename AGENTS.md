@@ -187,7 +187,11 @@ No accounts or login — everything runs locally against mastracode's own config
   `buildFtsQuery` (`src/shared/message-search.ts`); never pass raw FTS syntax.
 - Hidden helper chats: besides the wiki and Ask chats, side questions (`/btw`) use a hidden chat
   linked by `chats.side_of_chat_id` (cascade-deleted); `/compare` groups chats by
-  `chats.compare_group_id`.
+  `chats.compare_group_id`. A host booted without a thread id resumes the working directory's
+  most recent thread, so every subchat with no thread of its own boots with
+  `HostBootConfig.freshThread` (host calls `session.thread.create()`); without it a `/btw`
+  helper — same folder as its chat — attached to the main chat's thread, mirrored its run and
+  queued behind it. `ownThreadId` repairs helpers bound that way by older versions.
 - "Send now" delivers a user message into a RUNNING turn via the host `steer` command
   (`Session.sendMessage` while active). It must stay blocked while an approval or suspension is
   pending — the SDK releases approval gates on that path. Re-verify on runtime bumps.

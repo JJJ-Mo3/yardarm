@@ -1494,6 +1494,14 @@ async function main(): Promise<void> {
     } catch (err) {
       post({ t: 'log', level: 'error', msg: `thread.switch failed: ${String(err)}` })
     }
+  } else if (boot.freshThread) {
+    // No thread of its own yet: never inherit the folder's most recent thread
+    // (it is another conversation's — see HostBootConfig.freshThread).
+    try {
+      await session.thread.create()
+    } catch (err) {
+      post({ t: 'log', level: 'error', msg: `thread.create failed: ${String(err)}` })
+    }
   }
   if (boot.mode) {
     try {

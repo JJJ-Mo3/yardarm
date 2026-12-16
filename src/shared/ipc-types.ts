@@ -792,6 +792,14 @@ export interface FactoryConfig {
 export interface HostBootConfig {
   cwd: string
   threadId?: string | null
+  /**
+   * Start on a brand-new thread instead of whatever the runtime would resume.
+   * With no threadId the SDK picks the most recent thread for the working
+   * directory — which belongs to another conversation whenever two subchats
+   * share a folder (a side-question helper and its chat, or two chats without
+   * worktrees). Set for every subchat that has no thread of its own yet.
+   */
+  freshThread?: boolean
   mode?: string
   modelId?: string
   yolo?: boolean

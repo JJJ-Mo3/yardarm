@@ -690,6 +690,40 @@ export class AgentSessionManager {
     return boot
   }
 
+  /**
+   * The thread a subchat should boot on, or null for "start a fresh one".
+   * Repairs side-question helpers created before hosts forced a fresh thread:
+   * those were bound to their main chat's own thread (same working directory),
+   * so the panel mirrored the main run and questions queued behind it. Such a
+   * binding is dropped along with the mirrored transcript rows.
+   */
+  private ownThreadId(
+    subchat: { id: string; mastraThreadId: string | null },
+    chat: { sideOfChatId: string | null }
+  ): string | null {
+    if (!subchat.mastraThreadId || !chat.sideOfChatId) return subchat.mastraThreadId
+    const db = getDb()
+    const shared = db
+      .select({ id: schema.subchats.id })
+      .from(schema.subchats)
+      .where(
+        and(
+          eq(schema.subchats.chatId, chat.sideOfChatId),
+          eq(schema.subchats.mastraThreadId, subchat.mastraThreadId)
+        )
+      )
+      .get()
+    if (!shared) return subchat.mastraThreadId
+    db.update(schema.subchats)
+      .set({ mastraThreadId: null })
+      .where(eq(schema.subchats.id, subchat.id))
+      .run()
+    db.delete(schema.messages).where(eq(schema.messages.subchatId, subchat.id)).run()
+    // A panel that already loaded the mirrored rows must drop them too.
+    this.emitUI(subchat.id, { type: 'messages-reset', messages: [] })
+    return null
+  }
+
   private async bootHost(subchatId: string): Promise<HostHandle> {
     const db = getDb()
     const subchat = db.select().from(schema.subchats).where(eq(schema.subchats.id, subchatId)).get()
@@ -715,9 +749,11 @@ export class AgentSessionManager {
     // editor writes .mastracode/agents), not the worktree cwd — unlike
     // custom commands, worktrees shouldn't fork the subagent roster.
     const subagents = await loadSubagentDefinitions(project.path).catch(() => undefined)
+    const threadId = this.ownThreadId(subchat, chat)
     const boot: HostBootConfig = {
       cwd,
-      threadId: subchat.mastraThreadId ?? undefined,
+      threadId: threadId ?? undefined,
+      freshThread: !threadId,
       mode: subchat.mode ?? undefined,
       modelId,
       thinkingLevel: subchat.thinkingLevel ?? undefined,
