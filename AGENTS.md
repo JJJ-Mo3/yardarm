@@ -214,7 +214,11 @@ No accounts or login — everything runs locally against mastracode's own config
   the host records the approved plan as `session.state.activePlan` (CLI parity — the build
   prompt then says "Approved Plan … implement it"), `PLAN_APPROVED_GUIDANCE` tells the agent not
   to, and the session manager auto-approves a re-submission of the same plan file while its
-  goal is active (`maybeAutoApproveResubmittedPlan`) without touching the goal.
+  goal is active (`maybeAutoApproveResubmittedPlan`) without touching the goal — but ONLY when
+  the session is not in plan mode and the plan text is unchanged (`planFingerprint`); a revised
+  plan, or any plan requested in plan mode, always reaches the user. A user send in plan mode
+  also pauses an active plan goal (`pausePlanGoalWhilePlanning`) so its judge does not grade the
+  planning turn against the old plan.
 - Stale plan-mode instructions: on plan approval the SDK switches the session to build mode but
   resumes the suspended run with the system prompt it started with, so the model keeps reading
   "# Plan Mode — READ-ONLY" and `Current mode: plan` for the rest of that run — many turns when

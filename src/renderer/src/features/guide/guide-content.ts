@@ -344,9 +344,12 @@ so you can see how a goal converged.
 (with the turn limit you chose on the plan card), replacing any earlier goal on the chat. You
 can pause, adjust, or clear it from the goal panel like any other goal.
 
-**If the agent re-submits the plan.** While a plan's goal is running, a re-submission of that
-same plan is approved automatically — you are not asked again and the goal keeps its turn
-count; a line in the transcript notes it. A different plan still asks for your approval.
+**If the agent re-submits the plan.** While a plan's goal is running in Build mode, a
+re-submission of that same, unchanged plan is approved automatically — you are not asked again
+and the goal keeps its turn count; a line in the transcript notes it. A changed or different
+plan always asks for your approval, and so does any plan you request in Plan mode. If you go
+back to Plan mode while a plan's goal is still active, that goal is paused while you plan;
+approving the new plan replaces it.
 
 **When a goal finishes.** Once the judge marks a goal done, the strip shows **done** until
 your next prompt; sending it clears the finished goal, so that prompt runs on its own as an

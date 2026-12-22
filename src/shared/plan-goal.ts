@@ -205,10 +205,12 @@ export const PLAN_APPROVED_GUIDANCE_PREFIX = 'After a plan has been approved, im
  */
 export const PLAN_APPROVED_GUIDANCE =
   PLAN_APPROVED_GUIDANCE_PREFIX +
-  ' Do not call submit_plan again for a plan that was already approved — not to report ' +
-  'progress, not to tick off steps, and not in response to goal or judge feedback; just keep ' +
-  'working through it. Call submit_plan again only when the user asks for a new or revised ' +
-  'plan, or when you must materially change the approved approach.'
+  ' While you are carrying out an approved plan, do not call submit_plan again for that ' +
+  'same plan — not to report progress, not to tick off steps, and not in response to goal or ' +
+  'judge feedback; just keep working through it. Call submit_plan again when the user asks ' +
+  'for a new or revised plan, or when you must materially change the approved approach. ' +
+  'This never applies in plan mode: there, every planning request still ends with submit_plan ' +
+  'so the user can review the plan, even if an earlier plan was approved before.'
 
 /** Same plan file? Compares full paths, falling back to the file name. */
 export function isSamePlanFile(a: string | undefined, b: string | undefined): boolean {
@@ -223,4 +225,13 @@ export function isSamePlanFile(a: string | undefined, b: string | undefined): bo
     base(x) === base(y) &&
     (x.endsWith(`/${y}`) || y.endsWith(`/${x}`) || !x.includes('/') || !y.includes('/'))
   )
+}
+
+/**
+ * Fingerprint of a plan's text for "is this the plan that was approved?".
+ * Whitespace-insensitive so a re-read of the same file compares equal, but
+ * any change to the words — including ticking a checkbox — makes it differ.
+ */
+export function planFingerprint(plan: string): string {
+  return plan.replace(/\s+/g, ' ').trim()
 }

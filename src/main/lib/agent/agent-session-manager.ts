@@ -28,7 +28,7 @@ import { clampMessageForStorage } from './message-clamp'
 import { isPrefillError } from './prefill-error'
 import { isStallError } from '../../../shared/stall-error'
 import { withChatPortEnv } from '../../../shared/chat-port'
-import { isSamePlanFile, splitPlanGoal } from '../../../shared/plan-goal'
+import { isSamePlanFile, planFingerprint, splitPlanGoal } from '../../../shared/plan-goal'
 import { splitPlanRejectionFeedback } from './plan-rejection'
 import { attachmentNote, saveAttachments } from './attachment-store'
 import { resizeImageForModel } from './image-resize'
@@ -236,7 +236,7 @@ export class AgentSessionManager {
    * automatically: prompting again would stall the goal on every turn, and
    * approving it by hand restarts the goal from zero.
    */
-  private goalPlanPaths = new Map<string, string>()
+  private goalPlanPaths = new Map<string, { path: string; fingerprint: string }>()
   /** Record a goal status seen from the host (event, query, or mutation result). */
   private noteGoalStatus(subchatId: string, status: string | null | undefined): void {
     if (status === 'active') this.activeGoals.add(subchatId)
@@ -255,22 +255,31 @@ export class AgentSessionManager {
     suspension: { toolCallId: string; toolName: string; suspendPayload?: unknown }
   ): void {
     if (suspension.toolName !== 'submit_plan' || !this.activeGoals.has(subchatId)) return
+    const approved = this.goalPlanPaths.get(subchatId)
+    if (!approved) return
+    // Only while the agent is carrying the plan out. In plan mode the user
+    // asked for a plan (new or revised) and must always get to review it.
+    if (this.hosts.get(subchatId)?.meta.mode === 'plan') return
     const payload =
       suspension.suspendPayload && typeof suspension.suspendPayload === 'object'
         ? (suspension.suspendPayload as Record<string, unknown>)
         : {}
     const path = typeof payload.path === 'string' ? payload.path : undefined
-    if (!isSamePlanFile(path, this.goalPlanPaths.get(subchatId))) return
+    if (!isSamePlanFile(path, approved.path)) return
+    // And only the plan exactly as it was approved: a changed plan is a new
+    // decision for the user, even mid-goal.
+    const plan = typeof payload.plan === 'string' ? payload.plan : undefined
+    if (plan === undefined || planFingerprint(plan) !== approved.fingerprint) return
     // Deferred so we never send from inside translator.handle.
     queueMicrotask(() => {
       const resume: Record<string, unknown> = { action: 'approved', path }
       if (typeof payload.title === 'string') resume.title = payload.title
-      if (typeof payload.plan === 'string') resume.plan = payload.plan
+      resume.plan = plan
       this.respondSuspension(subchatId, suspension.toolCallId, resume, 'submit_plan')
         .then(() =>
           this.insertMarker(
             subchatId,
-            'The agent re-submitted the plan it is already carrying out — approved automatically so the goal keeps running. Pause the goal if you want to review it.'
+            'The agent re-submitted the unchanged plan it is already carrying out — approved automatically so the goal keeps running.'
           )
         )
         .catch(() => {})
@@ -1484,6 +1493,7 @@ export class AgentSessionManager {
   ): Promise<void> {
     const handle = await this.ensureHost(subchatId)
     await this.clearFinishedGoal(subchatId, handle)
+    if (displayKind !== 'marker') await this.pausePlanGoalWhilePlanning(subchatId, handle)
     const attachmentNote = files?.length
       ? `\n\n[${files.length} file${files.length === 1 ? '' : 's'} attached]`
       : ''
@@ -1929,9 +1939,16 @@ export class AgentSessionManager {
     const planGoal = splitPlanGoal(toolName, resumeData)
     if (planGoal.goal) {
       await this.setPlanGoal(subchatId, handle, planGoal.goal)
-      const planPath = (planGoal.resumeData as Record<string, unknown> | null)?.path
-      if (typeof planPath === 'string' && this.activeGoals.has(subchatId)) {
-        this.goalPlanPaths.set(subchatId, planPath)
+      const approved = planGoal.resumeData as Record<string, unknown> | null
+      if (
+        typeof approved?.path === 'string' &&
+        typeof approved.plan === 'string' &&
+        this.activeGoals.has(subchatId)
+      ) {
+        this.goalPlanPaths.set(subchatId, {
+          path: approved.path,
+          fingerprint: planFingerprint(approved.plan)
+        })
       }
     }
     const split = splitPlanRejectionFeedback(toolName, planGoal.resumeData)
@@ -2576,6 +2593,30 @@ export class AgentSessionManager {
     try {
       await this.request<null>(handle, { t: 'goalClear', reqId: randomUUID() })
       this.insertMarker(subchatId, 'The finished goal was cleared — this prompt runs on its own.')
+    } catch {}
+  }
+
+  /**
+   * The user is planning again (plan mode) while an earlier plan's goal is
+   * still active. Left running, that goal's judge would grade the planning
+   * turn against the old plan and push the agent to keep implementing it
+   * instead of presenting a new plan. Pause it — approving the new plan
+   * replaces it, and the user can resume it from the goal strip otherwise.
+   */
+  private async pausePlanGoalWhilePlanning(subchatId: string, handle: HostHandle): Promise<void> {
+    if (handle.meta.mode !== 'plan') return
+    if (!this.activeGoals.has(subchatId) || !this.goalPlanPaths.has(subchatId)) return
+    try {
+      const goal = await this.request<GoalInfo | null>(handle, {
+        t: 'goalUpdate',
+        reqId: randomUUID(),
+        status: 'paused'
+      })
+      this.noteGoalStatus(subchatId, goal?.status)
+      this.insertMarker(
+        subchatId,
+        'Paused the current goal while you plan. Approving a new plan replaces it; otherwise resume it from the goal strip.'
+      )
     } catch {}
   }
 

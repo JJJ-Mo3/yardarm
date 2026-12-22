@@ -11,6 +11,7 @@ import {
   goalDisplayParts,
   isSamePlanFile,
   parsePlanTurnEstimate,
+  planFingerprint,
   splitPlanGoal,
   stripPlanEstimateLine,
   suggestPlanGoalTurns
@@ -174,5 +175,18 @@ describe('after approval', () => {
     expect(isSamePlanFile('/x/plans/a.md', '/y/other/a.md')).toBe(false)
     expect(isSamePlanFile(undefined, 'a.md')).toBe(false)
     expect(isSamePlanFile('', '')).toBe(false)
+  })
+})
+
+describe('planFingerprint', () => {
+  it('ignores whitespace differences but not content changes', () => {
+    const a = '# Plan\n\n1. Add b\n2. Add c\n'
+    expect(planFingerprint(a)).toBe(planFingerprint('# Plan\n1. Add b\n\n\n2.   Add c'))
+    expect(planFingerprint(a)).not.toBe(planFingerprint('# Plan\n\n1. Add b\n2. Add c\n3. Add d'))
+    expect(planFingerprint('- [ ] step')).not.toBe(planFingerprint('- [x] step'))
+  })
+
+  it('tells the agent that plan mode always submits a plan', () => {
+    expect(PLAN_APPROVED_GUIDANCE).toContain('never applies in plan mode')
   })
 })
