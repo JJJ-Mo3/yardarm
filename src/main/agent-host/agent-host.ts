@@ -46,6 +46,11 @@ import {
 import { createCompressionProcessor } from './compression-processor'
 import { wrapFetchWithImageGuard } from './image-fetch-guard'
 import {
+  countPlanModeHeadings,
+  fixStaleModePrompt,
+  type ModePromptMessage
+} from './mode-prompt-fix'
+import {
   guardPromptImages,
   type GuardPromptMessage,
   type ImageResizer,
@@ -856,6 +861,45 @@ async function main(): Promise<void> {
     reportedGuardKeys.add(reportKey)
     post({ t: 'image-guard', resized: result.resized, dropped: result.dropped })
   }
+  // Mode-prompt fix: after a plan is approved the SDK resumes the suspended
+  // run with its original plan-mode instructions, so the model keeps reading
+  // "Plan Mode — READ-ONLY" while the session is in build mode (see
+  // mode-prompt-fix.ts). The session and the SDK's build prompt only exist
+  // after boot, so both are bound late.
+  let currentModeId: (() => string | undefined) | null = null
+  let currentBuildPrompt: (() => string | null) | null = null
+  let modeFixLogged = false
+  const modePromptProcessor = {
+    id: 'yardarm-mode-prompt',
+    processLLMRequest: ({
+      prompt
+    }: {
+      prompt: ModePromptMessage[]
+    }): { prompt: ModePromptMessage[] } | undefined => {
+      if (!Array.isArray(prompt) || !currentModeId) return undefined
+      try {
+        const result = fixStaleModePrompt(prompt, currentModeId(), currentBuildPrompt?.() ?? null)
+        if (!result.changed) return undefined
+        if (!modeFixLogged) {
+          modeFixLogged = true
+          const before = countPlanModeHeadings(prompt)
+          const after = countPlanModeHeadings(result.prompt)
+          post({
+            t: 'log',
+            level: 'info',
+            msg:
+              'mode prompt: replaced stale plan-mode instructions with the build prompt ' +
+              `(system copies ${before.system} → ${after.system}; in other messages ${after.other})`
+          })
+        }
+        return { prompt: result.prompt }
+      } catch (err) {
+        post({ t: 'log', level: 'error', msg: `mode prompt fix failed: ${String(err)}` })
+        return undefined
+      }
+    }
+  }
+
   let lastGuardImageCount = 0
   const imageGuardProcessor = {
     id: 'yardarm-image-guard',
@@ -998,7 +1042,11 @@ async function main(): Promise<void> {
       // setPlanGoal) unless the user turns that off for the approval, so the
       // plan-mode prompt asks for goal-ready plans with verifiable outcomes.
       // Image guard first, so compression sees the already-fixed prompt.
-      inputProcessors: [imageGuardProcessor as never, compression.processor as never],
+      inputProcessors: [
+        modePromptProcessor as never,
+        imageGuardProcessor as never,
+        compression.processor as never
+      ],
       extraTools: {
         [RETRIEVAL_TOOL_NAME]: retrievalToolInstance as never,
         // Only exposed when there are lookup notes — the prompt block that
@@ -1018,6 +1066,27 @@ async function main(): Promise<void> {
   }
 
   const { session, controller, authStorage } = mc
+
+  // Bind the mode-prompt fix now that the session exists. The build prompt
+  // comes from the SDK itself so the replacement matches what a fresh build
+  // run would get, including the approved-plan block.
+  currentModeId = () => session.mode.get()
+  try {
+    const prompts = await runtimeImport<{
+      buildModePromptFn: (ctx: { activePlan?: unknown }) => string
+    }>('@mastra/code-sdk/agents/prompts/build')
+    currentBuildPrompt = () => {
+      try {
+        const state = (session.state.get() ?? {}) as { activePlan?: unknown }
+        return prompts.buildModePromptFn({ activePlan: state.activePlan ?? null })
+      } catch {
+        return null
+      }
+    }
+  } catch (err) {
+    // Without the SDK prompt the fix falls back to an override notice.
+    post({ t: 'log', level: 'error', msg: `build prompt import failed: ${String(err)}` })
+  }
 
   // OAuth tokens expire while the app sits idle, and the SDK's lazy
   // refresh-on-request both races across our per-subchat host processes

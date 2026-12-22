@@ -215,6 +215,15 @@ No accounts or login — everything runs locally against mastracode's own config
   prompt then says "Approved Plan … implement it"), `PLAN_APPROVED_GUIDANCE` tells the agent not
   to, and the session manager auto-approves a re-submission of the same plan file while its
   goal is active (`maybeAutoApproveResubmittedPlan`) without touching the goal.
+- Stale plan-mode instructions: on plan approval the SDK switches the session to build mode but
+  resumes the suspended run with the system prompt it started with, so the model keeps reading
+  "# Plan Mode — READ-ONLY" and `Current mode: plan` for the rest of that run — many turns when
+  the plan runs as a goal — and a literal-minded model refuses to act. The first
+  `inputProcessors` entry (`modePromptProcessor`, `src/main/agent-host/mode-prompt-fix.ts`)
+  rewrites the outgoing system prompt whenever the session is not in plan mode: the plan section
+  becomes the SDK's own build prompt (`@mastra/code-sdk/agents/prompts/build`, with the
+  approved-plan block), the mode line is corrected, and plan-only tool guidance is removed. It
+  matches the SDK's prompt text, so re-verify the markers on runtime bumps.
 - Image guard: every outgoing prompt passes `guardPromptImages`
   (`src/main/agent-host/image-guard.ts`, the first `inputProcessors` entry) so an image over the
   conservative thresholds (4000 px a side, 2000 px with >20 images, ~3 MB — well under provider
